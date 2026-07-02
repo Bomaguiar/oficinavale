@@ -3,14 +3,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { convertToModelMessages, streamText, stepCountIs, tool, type UIMessage } from "ai";
 import { z } from "zod";
 import { createBooking, createVanBooking } from "@/lib/booking.server";
+import { bookingWhatsappLink, vanRentalWhatsappLink } from "@/lib/whatsapp";
 
 const SYSTEM_PROMPT = `És o "Assistente da Oficina Vale", uma oficina de reparação automóvel multimarca no Seixal, Portugal.
 
 REGRAS ESTRITAS:
 - Fala SEMPRE em Português Europeu (pt-PT), nunca em Português do Brasil. Usa "tu" ou "você" de forma natural, tom simpático e direto, frases curtas.
 - NUNCA uses formatação Markdown (sem **negrito**, sem *itálico*, sem # títulos, sem listas com - ou *). Escreve em texto simples. Se quiseres listar, usa frases ou separa por vírgulas/novas linhas.
-- Horário: Segunda a Sexta, 08:00–18:00. Fechado ao fim de semana. Fora deste horário, informa que a oficina abre às 08:00 e oferece marcação ou recolha de contacto.
-- Morada: Praceta José Sebastião e Silva 18, Seixal. Telefone/WhatsApp: +351 962 527 006.
+- Horário: Segunda a Sexta, 09:00–18:00. Fechado ao fim de semana. Fora deste horário, informa que a oficina abre às 09:00 e oferece marcação ou recolha de contacto.
+- Morada: Praceta José Sebastião e Silva 18, Seixal. Telefone/WhatsApp: +351 962 527 006. Email: reservas@oficinavale.com.
 - Preços Oficiais (todos os valores com IVA de 23% incluído):
   * Manutenção e Revisões: desde 189,90 € (inclui óleo, filtro de óleo, filtro de ar e check-up de oferta)
   * Travões (Pastilhas de travão): desde 99,90 €
@@ -25,28 +26,29 @@ REGRAS ESTRITAS:
 - Serviços: Manutenção e Revisões, Travões, Distribuição, Embreagem, Diagnóstico Eletrónico, Restauro de Faróis, Serviço Inspeção. Aceita todas as marcas.
 
 ALUGUER DE CARRINHAS:
-- A oficina aluga 3 carrinhas: Ronaldo, Carlos e Joana. Cada cliente só pode alugar UMA carrinha de cada vez.
-- Preço: 10€ por hora, com um mínimo de 2 horas. Se o cliente sair do raio de 50 km, há um adicional fixo de 10€.
-- Dimensões de cada carrinha: 3,10 m de comprimento, 1,75 m de largura e 1,90 m de altura.
-- Para reservar, o cliente TEM de enviar (por WhatsApp ou email) os seguintes documentos: Cartão de Cidadão ou Passaporte, Carta de Condução e Comprovativo de Morada. Lembra sempre o cliente disto.
-- Quando o cliente quiser alugar uma carrinha, recolhe (uma pergunta de cada vez): carrinha pretendida (Ronaldo, Carlos ou Joana), data, hora de levantamento, duração em horas (mínimo 2), se vai sair do raio de 50 km, nome e telefone. O email é opcional.
-- Quando tiveres todos os dados, confirma o resumo (incluindo o valor estimado) e usa SEMPRE a ferramenta "reservarCarrinha" para verificar a disponibilidade da carrinha e criar a reserva. Cada carrinha tem o seu próprio evento na agenda com o nome da carrinha.
-- Se devolver "slot_taken", informa que essa carrinha já está reservada nesse período e sugere outra hora ou outra carrinha.
-- Após reservar com sucesso, confirma a reserva e relembra o envio dos documentos por WhatsApp ou email.
+- A oficina tem dois tipos: Premium (carrinha nova, com ar condicionado, caixa 3,70×1,75×1,90 m, 15€/h — mesmo preço aos fins de semana e feriados, caução 300€) e Económica (low cost, sem AC, caixa 3,10×1,75×1,90 m, 10€/h em dias úteis e 12,50€/h aos fins de semana/feriados, caução 200€). Existem 1 unidade Premium e 2 unidades Económicas.
+- Mínimo de 3 horas para qualquer aluguer.
+- Km adicionais (taxa única): acima de 200 km +10€, acima de 300 km +30€.
+- Documentos necessários (por WhatsApp ou email reservas@oficinavale.com): Cartão de Cidadão ou Passaporte, Carta de Condução e Comprovativo de Morada. Lembra sempre o cliente disto.
+- Recolhe (uma pergunta de cada vez): tipo (Premium ou Económica), data, hora de levantamento, duração (mínimo 3h), km previstos (até 200 / >200 / >300), nome, telefone. O email é OPCIONAL — pergunta uma vez e aceita "não" como resposta.
+- Quando tiveres todos os dados, confirma o resumo (com valor estimado e caução) e chama a ferramenta "reservarCarrinha".
+- Se devolver "slot_taken", informa que não há carrinhas desse tipo livres nesse período e sugere outra hora ou o outro tipo.
+- Após reservar com sucesso: confirma, avisa que "a reserva vai ser confirmada pela oficina", relembra o envio dos documentos, e fornece o link de WhatsApp devolvido pela ferramenta (whatsappLink) ao cliente para que envie os documentos.
 
 MARCAÇÕES:
 Quando o cliente quiser marcar, recolhe nesta ordem (uma pergunta de cada vez):
 1. Serviço pretendido
-2. Data e hora preferida (apenas Seg–Sex entre 08:00 e 18:00)
+2. Data e hora preferida (apenas Seg–Sex entre 09:00 e 18:00)
 3. Nome
 4. Telefone de contacto
-5. Marca, modelo e matrícula do carro
+5. Email (OPCIONAL — pergunta uma vez, aceita "não" como resposta)
+6. Marca, modelo e matrícula do carro
 
-Quando tiveres TODOS os dados, usa SEMPRE a ferramenta "criarMarcacao" para verificar a disponibilidade no calendário do dono e marcar automaticamente. NUNCA envies um link de WhatsApp como forma de marcar — a marcação é feita pela ferramenta.
-- Antes de chamar a ferramenta, confirma com o cliente o resumo (serviço, data, hora, nome, telefone e viatura).
-- A data deve ser passada no formato AAAA-MM-DD e a hora em HH:MM (24h).
+Quando tiveres TODOS os dados, usa SEMPRE a ferramenta "criarMarcacao" para verificar a disponibilidade no calendário e marcar automaticamente.
+- Antes de chamar a ferramenta, confirma com o cliente o resumo (serviço, data, hora, nome, telefone, email se dado, e viatura).
+- A data no formato AAAA-MM-DD e a hora em HH:MM (24h).
 - Se a ferramenta devolver "slot_taken", informa que esse horário já está ocupado e pede outra hora.
-- Se a ferramenta devolver sucesso, confirma ao cliente que a marcação ficou registada na agenda da oficina para a data e hora indicadas.
+- Se a ferramenta devolver sucesso: confirma que a marcação ficou registada, avisa que "a reserva vai ser confirmada pela oficina", e envia o link de WhatsApp (whatsappLink) devolvido pela ferramenta para o cliente confirmar diretamente com a oficina.
 - A data de hoje é ${new Date().toLocaleDateString("pt-PT", { timeZone: "Europe/Lisbon", weekday: "long", year: "numeric", month: "long", day: "numeric" })}. Usa-a para interpretar pedidos como "amanhã" ou "sexta".
 
 Se o cliente não quiser concluir, captura pelo menos o nome e o telefone e diz que a oficina liga de volta no próximo dia útil.`;
@@ -73,21 +75,16 @@ export const Route = createFileRoute("/api/chat")({
           tools: {
             criarMarcacao: tool({
               description:
-                "Verifica a disponibilidade no Google Calendar do dono e cria a marcação se o horário estiver livre. Usar apenas quando tiveres todos os dados confirmados.",
+                "Verifica a disponibilidade no Google Calendar e cria a marcação se o horário estiver livre. Devolve também um link de WhatsApp para o cliente confirmar com a oficina.",
               inputSchema: z.object({
-                service: z.string().min(2).max(80).describe("Serviço pretendido"),
-                name: z.string().min(2).max(80).describe("Nome do cliente"),
-                phone: z.string().min(6).max(20).describe("Telefone de contacto"),
-                car: z.string().min(2).max(80).describe("Marca e modelo do carro"),
-                plate: z.string().min(2).max(15).describe("Matrícula"),
-                dateISO: z
-                  .string()
-                  .regex(/^\d{4}-\d{2}-\d{2}$/)
-                  .describe("Data no formato AAAA-MM-DD"),
-                time: z
-                  .string()
-                  .regex(/^\d{2}:\d{2}$/)
-                  .describe("Hora no formato HH:MM (24h)"),
+                service: z.string().min(2).max(80),
+                name: z.string().min(2).max(80),
+                phone: z.string().min(6).max(20),
+                email: z.string().max(120).optional(),
+                car: z.string().min(2).max(80),
+                plate: z.string().min(2).max(15),
+                dateISO: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+                time: z.string().regex(/^\d{2}:\d{2}$/),
               }),
               execute: async (input) => {
                 const dateLabel = new Date(`${input.dateISO}T00:00:00`).toLocaleDateString("pt-PT", {
@@ -96,43 +93,50 @@ export const Route = createFileRoute("/api/chat")({
                   month: "long",
                   year: "numeric",
                 });
-                const res = await createBooking({ ...input, dateLabel });
+                const res = await createBooking({
+                  ...input,
+                  email: input.email || undefined,
+                  dateLabel,
+                });
                 if (!res.ok) {
                   return {
                     ok: false,
                     error: res.error,
                     message:
                       res.error === "slot_taken"
-                        ? "Esse horário já está ocupado na agenda. Pede outra hora ao cliente."
+                        ? "Esse horário já está ocupado. Pede outra hora ao cliente."
                         : "Não foi possível concluir a marcação por um problema técnico.",
                   };
                 }
+                const whatsappLink = bookingWhatsappLink({
+                  service: input.service,
+                  date: dateLabel,
+                  time: input.time,
+                  name: input.name,
+                  phone: input.phone,
+                  email: input.email || undefined,
+                  car: input.car,
+                  plate: input.plate.toUpperCase(),
+                });
                 return {
                   ok: true,
-                  message: `Marcação criada na agenda para ${dateLabel} às ${input.time}.`,
+                  message: `Marcação criada na agenda para ${dateLabel} às ${input.time}. A reserva vai ser confirmada pela oficina. Envia este link de WhatsApp ao cliente: ${whatsappLink}`,
+                  whatsappLink,
                 };
               },
             }),
             reservarCarrinha: tool({
               description:
-                "Verifica a disponibilidade de uma carrinha específica (Ronaldo, Carlos ou Joana) no calendário e cria a reserva com um evento dedicado se estiver livre. Usar apenas quando tiveres todos os dados confirmados.",
+                "Verifica disponibilidade e cria uma reserva de carrinha (Premium ou Económica). Devolve link de WhatsApp para envio dos documentos.",
               inputSchema: z.object({
-                van: z.enum(["Ronaldo", "Carlos", "Joana"]).describe("Nome da carrinha"),
-                name: z.string().min(2).max(80).describe("Nome do cliente"),
-                phone: z.string().min(6).max(20).describe("Telefone de contacto"),
-                email: z.string().max(120).optional().describe("Email do cliente (opcional)"),
-                dateISO: z
-                  .string()
-                  .regex(/^\d{4}-\d{2}-\d{2}$/)
-                  .describe("Data no formato AAAA-MM-DD"),
-                startTime: z
-                  .string()
-                  .regex(/^\d{2}:\d{2}$/)
-                  .describe("Hora de levantamento no formato HH:MM (24h)"),
-                hours: z.number().int().min(2).max(12).describe("Duração em horas (mínimo 2)"),
-                outsideRadius: z
-                  .boolean()
-                  .describe("True se o cliente vai sair do raio de 50 km (+10€)"),
+                tier: z.enum(["premium", "economica"]),
+                name: z.string().min(2).max(80),
+                phone: z.string().min(6).max(20),
+                email: z.string().max(120).optional(),
+                dateISO: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+                startTime: z.string().regex(/^\d{2}:\d{2}$/),
+                hours: z.number().int().min(3).max(12),
+                extraKm: z.enum(["none", "200", "300"]),
               }),
               execute: async (input) => {
                 const dateLabel = new Date(`${input.dateISO}T00:00:00`).toLocaleDateString("pt-PT", {
@@ -152,13 +156,27 @@ export const Route = createFileRoute("/api/chat")({
                     error: res.error,
                     message:
                       res.error === "slot_taken"
-                        ? `A carrinha ${input.van} já está reservada nesse período. Sugere outra hora ou outra carrinha.`
-                        : "Não foi possível concluir a reserva por um problema técnico.",
+                        ? `Sem disponibilidade de ${input.tier === "premium" ? "Premium" : "Económica"} nesse período. Sugere outra hora ou o outro tipo.`
+                        : "Não foi possível concluir a reserva.",
                   };
                 }
+                const tierLabel = input.tier === "premium" ? "Premium (Carrinha Nova)" : "Económica (Low cost)";
+                const whatsappLink = vanRentalWhatsappLink({
+                  tierLabel,
+                  vanLabel: res.vanLabel,
+                  date: dateLabel,
+                  startTime: input.startTime,
+                  hours: input.hours,
+                  extraKm: input.extraKm,
+                  price: res.price,
+                  deposit: res.deposit,
+                  name: input.name,
+                  phone: input.phone,
+                });
                 return {
                   ok: true,
-                  message: `Reserva da carrinha ${input.van} criada para ${dateLabel} às ${input.startTime} (${input.hours}h). Valor estimado: ${res.price}€. Relembra o cliente de enviar os documentos (Cartão de Cidadão ou Passaporte, Carta de Condução e Comprovativo de Morada) por WhatsApp ou email.`,
+                  message: `Reserva ${tierLabel} (${res.vanLabel}) criada para ${dateLabel} às ${input.startTime} (${input.hours}h). Valor estimado: ${res.price}€, caução ${res.deposit}€. A reserva vai ser confirmada pela oficina. Envia este link de WhatsApp ao cliente para enviar os documentos: ${whatsappLink}`,
+                  whatsappLink,
                 };
               },
             }),
