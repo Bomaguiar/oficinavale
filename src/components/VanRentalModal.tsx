@@ -4,20 +4,66 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { vanRentalWhatsappLink } from "@/lib/whatsapp";
-import { Check, ChevronLeft, MessageCircle, Truck, FileCheck } from "lucide-react";
+import { Check, ChevronLeft, MessageCircle, Truck, FileCheck, Snowflake, Ruler } from "lucide-react";
 
-const VANS = ["Ronaldo", "Carlos", "Joana"] as const;
-type Van = (typeof VANS)[number];
+type Tier = "premium" | "economica";
 
-const RATE = 10;
-const MIN_HOURS = 2;
-const RADIUS_FEE = 10;
-
-const START_SLOTS = [
-  "08:00", "09:00", "10:00", "11:00", "12:00",
-  "13:00", "14:00", "15:00", "16:00",
+const TIERS: {
+  id: Tier;
+  label: string;
+  short: string;
+  rateWeekday: number;
+  rateWeekend: number;
+  weekendSame: boolean;
+  deposit: number;
+  ac: boolean;
+  dims: string;
+  model: string;
+  units: number;
+}[] = [
+  {
+    id: "premium",
+    label: "Premium",
+    short: "Carrinha Nova",
+    rateWeekday: 15,
+    rateWeekend: 15,
+    weekendSame: true,
+    deposit: 300,
+    ac: true,
+    dims: "3,70 × 1,75 × 1,90 m",
+    model: "Renault Master — caixa de carga",
+    units: 1,
+  },
+  {
+    id: "economica",
+    label: "Económica",
+    short: "Low cost",
+    rateWeekday: 10,
+    rateWeekend: 12.5,
+    weekendSame: false,
+    deposit: 200,
+    ac: false,
+    dims: "3,10 × 1,75 × 1,90 m",
+    model: "Renault Master — caixa de carga",
+    units: 2,
+  },
 ];
-const HOUR_OPTIONS = [2, 3, 4, 5, 6, 8, 10, 12];
+
+const MIN_HOURS = 3;
+const START_SLOTS = [
+  "09:00","10:00","11:00","12:00","13:00","14:00","15:00","16:00",
+];
+const HOUR_OPTIONS = [3, 4, 5, 6, 8, 10, 12];
+
+const PT_HOLIDAYS_MMDD = new Set([
+  "01-01","04-25","05-01","06-10","08-15","10-05","11-01","12-01","12-08","12-25",
+]);
+function isWeekendOrHoliday(d: Date) {
+  const dow = d.getDay();
+  if (dow === 0 || dow === 6) return true;
+  const mmdd = `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return PT_HOLIDAYS_MMDD.has(mmdd);
+}
 
 function nextDays(count = 14) {
   const out: Date[] = [];
@@ -25,8 +71,7 @@ function nextDays(count = 14) {
   d.setHours(0, 0, 0, 0);
   while (out.length < count) {
     d.setDate(d.getDate() + 1);
-    const day = d.getDay();
-    if (day !== 0 && day !== 6) out.push(new Date(d));
+    out.push(new Date(d));
   }
   return out;
 }
@@ -56,16 +101,16 @@ export function VanRentalModal({
   onOpenChange: (v: boolean) => void;
 }) {
   const [step, setStep] = useState(1);
-  const [van, setVan] = useState<Van>(VANS[0]);
+  const [tier, setTier] = useState<Tier>("premium");
   const [date, setDate] = useState<Date | null>(null);
   const [startTime, setStartTime] = useState<string | null>(null);
   const [hours, setHours] = useState<number>(MIN_HOURS);
-  const [outsideRadius, setOutsideRadius] = useState(false);
+  const [extraKm, setExtraKm] = useState<"none" | "200" | "300">("none");
   const [form, setForm] = useState({ name: "", phone: "", email: "", consent: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [done, setDone] = useState<
     | null
-    | { type: "calendar"; price: number; docsLink: string }
+    | { type: "calendar"; price: number; deposit: number; vanLabel: string; docsLink: string }
     | { type: "whatsapp"; link: string }
   >(null);
   const [submitting, setSubmitting] = useState(false);
@@ -74,16 +119,21 @@ export function VanRentalModal({
   const [loadingSlots, setLoadingSlots] = useState(false);
 
   const dates = useMemo(() => nextDays(14), []);
-  const price = hours * RATE + (outsideRadius ? RADIUS_FEE : 0);
+  const tierInfo = TIERS.find((t) => t.id === tier)!;
+
+  const isWeekend = date ? isWeekendOrHoliday(date) : false;
+  const rate = isWeekend ? tierInfo.rateWeekend : tierInfo.rateWeekday;
+  const kmFee = extraKm === "300" ? 30 : extraKm === "200" ? 10 : 0;
+  const price = Math.round((hours * rate + kmFee) * 100) / 100;
 
   useEffect(() => {
     if (open) {
       setStep(1);
-      setVan(VANS[0]);
+      setTier("premium");
       setDate(null);
       setStartTime(null);
       setHours(MIN_HOURS);
-      setOutsideRadius(false);
+      setExtraKm("none");
       setForm({ name: "", phone: "", email: "", consent: false });
       setDone(null);
       setErrors({});
@@ -94,7 +144,6 @@ export function VanRentalModal({
     }
   }, [open]);
 
-  // Review the calendar for the selected van + day and hide unavailable slots.
   useEffect(() => {
     if (!open || !date) {
       setBusy([]);
@@ -108,7 +157,7 @@ export function VanRentalModal({
     fetch("/api/van-availability", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ van, dateISO }),
+      body: JSON.stringify({ tier, dateISO }),
     })
       .then((r) => r.json())
       .then((d: { ok?: boolean; busy?: { startMin: number; endMin: number }[] }) => {
@@ -124,19 +173,17 @@ export function VanRentalModal({
     return () => {
       cancelled = true;
     };
-  }, [open, date, van]);
+  }, [open, date, tier]);
 
   const toMin = (t: string) => {
     const [h, m] = t.split(":").map(Number);
     return h * 60 + m;
   };
-  // A start slot is unavailable if it falls inside an existing booking window.
   const isSlotTaken = (slot: string) => {
     const m = toMin(slot);
     return busy.some((b) => m >= b.startMin && m < b.endMin);
   };
 
-  // Clear a chosen start time if it became unavailable after refreshing the calendar.
   useEffect(() => {
     if (startTime && isSlotTaken(startTime)) setStartTime(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -163,19 +210,19 @@ export function VanRentalModal({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          van,
+          tier,
           name: form.name,
           phone: form.phone,
           email: form.email,
           dateISO,
           startTime,
           hours,
-          outsideRadius,
+          extraKm,
           dateLabel: formatDateLong(date),
         }),
       });
       const data = (await res.json().catch(() => null)) as
-        | { ok?: boolean; error?: string; price?: number }
+        | { ok?: boolean; error?: string; price?: number; deposit?: number; vanLabel?: string }
         | null;
       if (data && data.ok === false && data.error === "slot_taken") {
         setSlotTaken(true);
@@ -184,34 +231,45 @@ export function VanRentalModal({
         return;
       }
       if (data && data.ok === true) {
+        const vanLabel = data.vanLabel ?? tierInfo.label;
         const docsLink = vanRentalWhatsappLink({
-          van,
+          tierLabel: tierInfo.label,
+          vanLabel,
           date: formatDateLong(date),
           startTime,
           hours,
-          outsideRadius,
+          extraKm,
           price: data.price ?? price,
+          deposit: data.deposit ?? tierInfo.deposit,
           name: form.name,
           phone: form.phone,
         });
         setSubmitting(false);
-        setDone({ type: "calendar", price: data.price ?? price, docsLink });
+        setDone({
+          type: "calendar",
+          price: data.price ?? price,
+          deposit: data.deposit ?? tierInfo.deposit,
+          vanLabel,
+          docsLink,
+        });
         if (typeof window !== "undefined") {
           window.open(docsLink, "_blank", "noopener,noreferrer");
         }
         return;
       }
     } catch {
-      // network/server issue — fall back to WhatsApp so the request is never lost
+      // fall through to whatsapp fallback
     }
 
     const link = vanRentalWhatsappLink({
-      van,
+      tierLabel: tierInfo.label,
+      vanLabel: tierInfo.label,
       date: formatDateLong(date),
       startTime,
       hours,
-      outsideRadius,
+      extraKm,
       price,
+      deposit: tierInfo.deposit,
       name: form.name,
       phone: form.phone,
     });
@@ -250,7 +308,7 @@ export function VanRentalModal({
               </div>
               <p className="text-base text-foreground">
                 {done.type === "calendar"
-                  ? "A carrinha foi reservada na agenda da oficina."
+                  ? `A carrinha foi reservada (${done.vanLabel}).`
                   : "Abrimos o WhatsApp com a sua reserva preenchida."}
                 <br />
                 <span className="text-muted-foreground text-sm">
@@ -258,14 +316,20 @@ export function VanRentalModal({
                   <strong className="text-foreground">
                     {done.type === "calendar" ? done.price : price}€
                   </strong>
+                  {done.type === "calendar" && (
+                    <> · Caução <strong className="text-foreground">{done.deposit}€</strong></>
+                  )}
                 </span>
               </p>
+              <div className="rounded-lg border border-brand/30 bg-brand/5 px-4 py-3 text-left text-sm">
+                <p className="text-foreground font-medium">A reserva vai ser confirmada pela oficina.</p>
+              </div>
               <div className="rounded-lg border border-border bg-background p-4 text-left text-sm">
                 <p className="flex items-center gap-2 font-medium text-foreground">
                   <FileCheck className="h-4 w-4 text-brand" /> Falta enviar os documentos
                 </p>
                 <p className="mt-2 text-muted-foreground">
-                  Para confirmar a reserva, envie por WhatsApp ou email:
+                  Envie por WhatsApp ou email (reservas@oficinavale.com):
                 </p>
                 <ul className="mt-2 list-disc pl-5 text-muted-foreground space-y-1">
                   <li>Cartão de Cidadão ou Passaporte</li>
@@ -292,35 +356,76 @@ export function VanRentalModal({
             <div className="mt-6">
               {step === 1 && (
                 <div className="space-y-3">
-                  <p className="text-sm text-muted-foreground">Escolha a carrinha (1 por pessoa)</p>
+                  <p className="text-sm text-muted-foreground">Escolha o tipo de carrinha</p>
                   <div className="grid grid-cols-1 gap-2">
-                    {VANS.map((v) => (
-                      <button
-                        key={v}
-                        onClick={() => setVan(v)}
-                        className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-left text-sm transition ${
-                          van === v
-                            ? "border-brand bg-brand/10 text-foreground"
-                            : "border-border bg-background hover:border-white/30"
-                        }`}
-                      >
-                        <Truck className="h-5 w-5 text-brand shrink-0" />
-                        <span className="font-medium">{v}</span>
-                      </button>
-                    ))}
+                    {TIERS.map((t) => {
+                      const selected = tier === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          onClick={() => setTier(t.id)}
+                          className={`rounded-lg border p-4 text-left transition ${
+                            selected
+                              ? "border-brand bg-brand/10"
+                              : "border-border bg-background hover:border-white/30"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Truck className="h-5 w-5 text-brand shrink-0" />
+                              <div>
+                                <div className="text-sm font-semibold text-foreground">
+                                  {t.label}{" "}
+                                  <span className="text-xs font-normal text-muted-foreground">
+                                    · {t.short}
+                                  </span>
+                                </div>
+                                <div className="text-xs text-muted-foreground mt-0.5">
+                                  {t.model}
+                                </div>
+                              </div>
+                            </div>
+                            {selected && (
+                              <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand">
+                                <Check className="h-3 w-3 text-brand-foreground stroke-[3]" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+                            <div className="flex items-center gap-1.5">
+                              <Ruler className="h-3.5 w-3.5" /> {t.dims}
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <Snowflake className={`h-3.5 w-3.5 ${t.ac ? "text-brand" : "opacity-40"}`} />
+                              {t.ac ? "Ar condicionado" : "Sem AC"}
+                            </div>
+                          </div>
+                          <div className="mt-2 text-xs text-foreground">
+                            <span className="font-semibold text-brand">{t.rateWeekday}€/h</span>
+                            {" "}dias úteis
+                            {t.weekendSame ? (
+                              <span className="text-muted-foreground"> · mesmo preço aos fins de semana e feriados</span>
+                            ) : (
+                              <span className="text-muted-foreground">
+                                {" "}· <span className="text-foreground">{t.rateWeekend}€/h</span> fins de semana e feriados
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground mt-1">
+                            Caução {t.deposit}€ · mínimo {MIN_HOURS}h
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div className="rounded-lg border border-border bg-background p-3 text-xs text-muted-foreground space-y-1">
-                    <p>Dimensões: 3,10 m (comp.) × 1,75 m (larg.) × 1,90 m (alt.)</p>
-                    <p>
-                      Preço: <strong className="text-foreground">10€/hora</strong> · mínimo {MIN_HOURS}h
-                      · +10€ se sair do raio de 50 km
-                    </p>
+                  <div className="rounded-lg border border-border bg-background p-3 text-[11px] text-muted-foreground">
+                    Km adicionais: acima de 200 km +10€ · acima de 300 km +30€ (taxa única).
                   </div>
                   <button
                     className="w-full mt-2 inline-flex items-center justify-center rounded-md px-4 h-10 text-sm font-semibold bg-brand text-brand-foreground hover:opacity-90"
                     onClick={() => setStep(2)}
                   >
-                    Continuar
+                    Ver disponibilidade
                   </button>
                 </div>
               )}
@@ -329,7 +434,7 @@ export function VanRentalModal({
                 <div className="space-y-4">
                   {slotTaken && (
                     <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-foreground">
-                      A carrinha {van} já está reservada nesse período. Escolha outra hora ou carrinha.
+                      Sem disponibilidade nesse horário. Escolha outra hora ou dia.
                     </div>
                   )}
                   <div>
@@ -337,6 +442,7 @@ export function VanRentalModal({
                     <div className="flex max-w-full min-w-0 gap-2 overflow-x-auto pb-2">
                       {dates.map((d) => {
                         const sel = date && d.toDateString() === date.toDateString();
+                        const we = isWeekendOrHoliday(d);
                         return (
                           <button
                             key={d.toISOString()}
@@ -348,10 +454,16 @@ export function VanRentalModal({
                             }`}
                           >
                             {formatDate(d)}
+                            {we && <span className="ml-1 text-brand">•</span>}
                           </button>
                         );
                       })}
                     </div>
+                    {date && isWeekend && !tierInfo.weekendSame && (
+                      <p className="text-[11px] text-brand mt-1">
+                        Fim de semana / feriado — tarifa {tierInfo.rateWeekend}€/h.
+                      </p>
+                    )}
                   </div>
                   <div>
                     <p className="text-sm text-muted-foreground mb-2">Hora de levantamento</p>
@@ -365,12 +477,12 @@ export function VanRentalModal({
                         if (free.length === 0) {
                           return (
                             <p className="text-xs text-muted-foreground">
-                              Sem horas livres para a {van} neste dia. Escolha outro dia ou carrinha.
+                              Sem horas livres para {tierInfo.label} neste dia.
                             </p>
                           );
                         }
                         return (
-                          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                             {free.map((s) => (
                               <button
                                 key={s}
@@ -407,17 +519,38 @@ export function VanRentalModal({
                       ))}
                     </div>
                   </div>
-                  <label className="flex items-start gap-2 text-sm text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={outsideRadius}
-                      onChange={(e) => setOutsideRadius(e.target.checked)}
-                      className="mt-0.5 accent-[color:var(--brand)]"
-                    />
-                    <span>Vou sair do raio de 50 km (adicional fixo de 10€)</span>
-                  </label>
+                  <div>
+                    <p className="text-sm text-muted-foreground mb-2">Km previstos</p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          { id: "none", label: "Até 200 km", extra: "" },
+                          { id: "200", label: ">200 km", extra: "+10€" },
+                          { id: "300", label: ">300 km", extra: "+30€" },
+                        ] as const
+                      ).map((o) => (
+                        <button
+                          key={o.id}
+                          onClick={() => setExtraKm(o.id)}
+                          className={`rounded-md border px-2 py-2 text-xs font-medium ${
+                            extraKm === o.id
+                              ? "border-brand bg-brand/10 text-foreground"
+                              : "border-border hover:border-white/30 text-muted-foreground"
+                          }`}
+                        >
+                          {o.label}
+                          {o.extra && <span className="block text-[10px] opacity-70">{o.extra}</span>}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <div className="rounded-lg border border-border bg-background px-4 py-3 text-sm flex items-center justify-between">
-                    <span className="text-muted-foreground">Valor estimado</span>
+                    <div>
+                      <div className="text-muted-foreground">Valor estimado</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        Caução {tierInfo.deposit}€ (não incluído)
+                      </div>
+                    </div>
                     <span className="text-lg font-display font-bold text-foreground">{price}€</span>
                   </div>
                   <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-2">
@@ -466,9 +599,12 @@ export function VanRentalModal({
                   <div className="rounded-lg border border-border bg-background p-3 text-xs text-muted-foreground">
                     <p className="font-medium text-foreground">Documentos necessários</p>
                     <p className="mt-1">
-                      Após reservar, envie por WhatsApp ou email: Cartão de Cidadão ou Passaporte,
-                      Carta de Condução e Comprovativo de Morada.
+                      Após reservar, envie por WhatsApp ou email (reservas@oficinavale.com): Cartão de
+                      Cidadão ou Passaporte, Carta de Condução e Comprovativo de Morada.
                     </p>
+                  </div>
+                  <div className="rounded-lg border border-brand/30 bg-brand/5 p-3 text-xs text-foreground">
+                    A reserva vai ser confirmada pela oficina após validação da disponibilidade e dos documentos.
                   </div>
                   <label className="flex items-start gap-2 text-xs text-muted-foreground pt-1">
                     <input

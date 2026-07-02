@@ -3,14 +3,14 @@ import { z } from "zod";
 import { createVanBooking } from "@/lib/booking.server";
 
 const schema = z.object({
-  van: z.enum(["Ronaldo", "Carlos", "Joana"]),
+  tier: z.enum(["premium", "economica"]),
   name: z.string().min(2).max(80),
   phone: z.string().min(6).max(20),
   email: z.string().email().max(120).optional().or(z.literal("")),
   dateISO: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   startTime: z.string().regex(/^\d{2}:\d{2}$/),
-  hours: z.number().int().min(2).max(12),
-  outsideRadius: z.boolean(),
+  hours: z.number().int().min(3).max(12),
+  extraKm: z.enum(["none", "200", "300"]),
   dateLabel: z.string().min(2).max(120),
 });
 
@@ -33,7 +33,9 @@ export const Route = createFileRoute("/api/van-booking")({
           ok: true,
           eventCreated: result.eventCreated,
           price: result.price,
+          deposit: result.deposit,
           endTime: result.endTime,
+          vanLabel: result.vanLabel,
         });
       },
     },

@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { getVanBusy } from "@/lib/booking.server";
+import { getTierBusy } from "@/lib/booking.server";
 
 const schema = z.object({
-  van: z.enum(["Ronaldo", "Carlos", "Joana"]),
+  tier: z.enum(["premium", "economica"]),
   dateISO: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
@@ -16,12 +16,12 @@ export const Route = createFileRoute("/api/van-availability")({
         if (!parsed.success) {
           return Response.json({ ok: false, error: "invalid_input" }, { status: 400 });
         }
-        const result = await getVanBusy(parsed.data.van, parsed.data.dateISO);
+        const result = await getTierBusy(parsed.data.tier, parsed.data.dateISO);
         if (!result.ok) {
           const status = result.error === "missing_keys" ? 500 : 400;
           return Response.json({ ok: false, error: result.error }, { status });
         }
-        return Response.json({ ok: true, busy: result.busy });
+        return Response.json({ ok: true, busy: result.busy, totalUnits: result.totalUnits });
       },
     },
   },

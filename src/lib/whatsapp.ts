@@ -1,20 +1,13 @@
 export const PHONE = "+351962527006";
 export const PHONE_DISPLAY = "962 527 006";
 export const WHATSAPP_NUMBER = "351962527006";
+export const EMAIL = "reservas@oficinavale.com";
 
 export function whatsappLink(message: string) {
   const text = encodeURIComponent(message);
-  // On desktop, wa.me redirects to api.whatsapp.com which is blocked on some
-  // corporate / school networks. Route desktop users straight to web.whatsapp.com
-  // and keep wa.me (the app-deeplink host) for mobile.
-  if (typeof navigator !== "undefined") {
-    const ua = navigator.userAgent || "";
-    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
-    if (!isMobile) {
-      return `https://web.whatsapp.com/send?phone=${WHATSAPP_NUMBER}&text=${text}&type=phone_number&app_absent=0`;
-    }
-  }
-  return `https://wa.me/${WHATSAPP_NUMBER}?text=${text}`;
+  // Use web.whatsapp.com everywhere — works on mobile (opens the app via deep link)
+  // and desktop, and bypasses corporate networks that block api.whatsapp.com / wa.me.
+  return `https://web.whatsapp.com/send?phone=${WHATSAPP_NUMBER}&text=${text}&type=phone_number&app_absent=0`;
 }
 
 export function bookingWhatsappLink(data: {
@@ -33,29 +26,43 @@ Data: ${data.date} às ${data.time}
 Nome: ${data.name}
 Telefone: ${data.phone}${data.email ? `\nEmail: ${data.email}` : ""}
 Viatura: ${data.car}
-Matrícula: ${data.plate}`;
+Matrícula: ${data.plate}
+
+A reserva vai ser confirmada pela oficina.`;
   return whatsappLink(msg);
 }
 
 export function vanRentalWhatsappLink(data: {
-  van: string;
+  tierLabel: string;
+  vanLabel: string;
   date: string;
   startTime: string;
   hours: number;
-  outsideRadius: boolean;
+  extraKm: "none" | "200" | "300";
   price: number;
+  deposit: number;
   name: string;
   phone: string;
 }) {
+  const kmLabel =
+    data.extraKm === "300"
+      ? "Sim, acima de 300 km (+30€)"
+      : data.extraKm === "200"
+      ? "Sim, acima de 200 km (+10€)"
+      : "Não";
   const msg = `*Aluguer de Carrinha — Oficina Vale*
-Carrinha: ${data.van}
+Tipo: ${data.tierLabel}
+Carrinha: ${data.vanLabel}
 Data: ${data.date} a partir das ${data.startTime}
 Duração: ${data.hours}h
-Fora do raio de 50 km: ${data.outsideRadius ? "Sim (+10€)" : "Não"}
+Quilómetros extra: ${kmLabel}
 Valor estimado: ${data.price}€
+Caução: ${data.deposit}€
 Nome: ${data.name}
 Telefone: ${data.phone}
 
-Vou enviar os documentos necessários: Cartão de Cidadão ou Passaporte, Carta de Condução e Comprovativo de Morada.`;
+Vou enviar os documentos: Cartão de Cidadão ou Passaporte, Carta de Condução e Comprovativo de Morada.
+
+A reserva vai ser confirmada pela oficina.`;
   return whatsappLink(msg);
 }

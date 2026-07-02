@@ -304,7 +304,7 @@ function Index() {
         <div className="relative z-20 mx-auto max-w-6xl w-full">
           <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface/60 px-3 py-1 text-xs text-muted-foreground mb-6">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            Aberto agora · Seg–Sex 08:00–18:00
+            Aberto agora · Seg–Sex 09:00–18:00
           </div>
           <h1 className="font-display text-5xl sm:text-7xl lg:text-8xl font-bold leading-[0.95] text-balance max-w-4xl">
             A sua oficina de <span className="text-brand">confiança</span>.
@@ -658,7 +658,7 @@ function Index() {
                 <Clock className="h-5 w-5 text-brand mt-0.5 shrink-0" />
                 <div>
                   <p className="font-medium">Horário</p>
-                  <p className="text-muted-foreground text-sm">Seg–Sex: 08:00 – 18:00</p>
+                  <p className="text-muted-foreground text-sm">Seg–Sex: 09:00 – 18:00</p>
                   <p className="text-muted-foreground text-sm">Sáb–Dom: Encerrado</p>
                 </div>
               </div>
@@ -672,6 +672,18 @@ function Index() {
                     className="text-muted-foreground text-sm hover:text-foreground"
                   >
                     {PHONE_DISPLAY}
+                  </a>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <MessageCircle className="h-5 w-5 text-brand mt-0.5 shrink-0" />
+                <div>
+                  <p className="font-medium">Email</p>
+                  <a
+                    href="mailto:reservas@oficinavale.com"
+                    className="text-muted-foreground text-sm hover:text-foreground"
+                  >
+                    reservas@oficinavale.com
                   </a>
                 </div>
               </div>
@@ -764,7 +776,13 @@ function Index() {
             >
               {PHONE_DISPLAY}
             </a>
-            <p className="mt-2 text-muted-foreground">Seg–Sex · 08:00 – 18:00</p>
+            <a
+              href="mailto:reservas@oficinavale.com"
+              className="block mt-2 text-muted-foreground hover:text-foreground"
+            >
+              reservas@oficinavale.com
+            </a>
+            <p className="mt-2 text-muted-foreground">Seg–Sex · 09:00 – 18:00</p>
           </div>
           <div>
             <p className="font-semibold mb-3">Siga-nos</p>

@@ -61,8 +61,6 @@ const SERVICE_PRICING: Record<string, { price: string; note?: string }> = {
 };
 
 const SLOTS = [
-  "08:00",
-  "08:30",
   "09:00",
   "09:30",
   "10:00",
@@ -295,12 +293,15 @@ export function BookingModal({
               {done.type === "calendar" ? (
                 <>
                   <p className="text-base text-foreground">
-                    O horário estava livre e a sua marcação foi adicionada à agenda da oficina.
+                    O horário estava livre e a sua marcação foi adicionada à agenda.
                     <br />
                     <span className="text-muted-foreground text-sm">
-                      {done.date} às {done.time}. Abrimos o WhatsApp para confirmar com a oficina.
+                      {done.date} às {done.time}.
                     </span>
                   </p>
+                  <div className="rounded-lg border border-brand/30 bg-brand/5 px-4 py-3 text-sm">
+                    <p className="text-foreground font-medium">A reserva vai ser confirmada pela oficina.</p>
+                  </div>
                   <a
                     href={done.link}
                     target="_blank"
@@ -316,7 +317,7 @@ export function BookingModal({
                     Abrimos o WhatsApp com a sua marcação preenchida.
                     <br />
                     <span className="text-muted-foreground text-sm">
-                      Confirme o envio para concluir. Respondemos no horário de funcionamento.
+                      Confirme o envio para concluir. A reserva vai ser confirmada pela oficina.
                     </span>
                   </p>
                   <a
@@ -442,7 +443,7 @@ export function BookingModal({
                       ))}
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">
-                      Apenas dias úteis, 08:00–18:00.
+                      Apenas dias úteis, 09:00–18:00.
                     </p>
                   </div>
                   <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-2">
