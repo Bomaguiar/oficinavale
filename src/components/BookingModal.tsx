@@ -61,8 +61,6 @@ const SERVICE_PRICING: Record<string, { price: string; note?: string }> = {
 };
 
 const SLOTS = [
-  "08:00",
-  "08:30",
   "09:00",
   "09:30",
   "10:00",
@@ -442,7 +440,7 @@ export function BookingModal({
                       ))}
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">
-                      Apenas dias úteis, 08:00–18:00.
+                      Apenas dias úteis, 09:00–18:00.
                     </p>
                   </div>
                   <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-2">
