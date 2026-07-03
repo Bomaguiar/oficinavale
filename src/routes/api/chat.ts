@@ -69,7 +69,7 @@ export const Route = createFileRoute("/api/chat")({
         const gateway = createLovableAiGatewayProvider(key);
         const result = streamText({
           model: gateway("google/gemini-3-flash-preview"),
-          system: SYSTEM_PROMPT,
+          system: buildSystemPrompt(),
           messages: await convertToModelMessages(messages as UIMessage[]),
           stopWhen: stepCountIs(5),
           tools: {
