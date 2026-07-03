@@ -5,7 +5,7 @@ import { z } from "zod";
 import { createBooking, createVanBooking } from "@/lib/booking.server";
 import { bookingWhatsappLink, vanRentalWhatsappLink } from "@/lib/whatsapp";
 
-const SYSTEM_PROMPT = `És o "Assistente da Oficina Vale", uma oficina de reparação automóvel multimarca no Seixal, Portugal.
+const buildSystemPrompt = () => `És o "Assistente da Oficina Vale", uma oficina de reparação automóvel multimarca no Seixal, Portugal.
 
 REGRAS ESTRITAS:
 - Fala SEMPRE em Português Europeu (pt-PT), nunca em Português do Brasil. Usa "tu" ou "você" de forma natural, tom simpático e direto, frases curtas.
