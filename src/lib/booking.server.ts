@@ -258,6 +258,52 @@ export async function createBooking(d: BookingInput): Promise<BookingResult> {
   return { ok: true, eventCreated: !!eventLink, eventLink };
 }
 
+export async function getGarageAvailableSlots(
+  dateISO: string,
+): Promise<
+  | { ok: true; availableSlots: string[]; fullSlots: string[]; capacity: number }
+  | { ok: false; error: "missing_keys" | "invalid" | "calendar_error" }
+> {
+  const lovableKey = process.env.LOVABLE_API_KEY;
+  const calKey = process.env.GOOGLE_CALENDAR_API_KEY;
+  if (!lovableKey || !calKey) return { ok: false, error: "missing_keys" };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO) || !isWeekday(dateISO)) {
+    return { ok: false, error: "invalid" };
+  }
+
+  const offset = tzOffset(new Date(`${dateISO}T00:00:00Z`), TZ);
+  const timeMin = `${dateISO}T00:00:00${offset}`;
+  const timeMax = `${dateISO}T23:59:59${offset}`;
+  const calHeaders = {
+    Authorization: `Bearer ${lovableKey}`,
+    "X-Connection-Api-Key": calKey,
+    "Content-Type": "application/json",
+  };
+
+  try {
+    const events = await listCalendarEvents(timeMin, timeMax, calHeaders);
+    const windows = garageServiceWindows(events, dateISO);
+    const availableSlots: string[] = [];
+    const fullSlots: string[] = [];
+
+    for (
+      let startMin = GARAGE_OPEN_MIN;
+      startMin + GARAGE_BOOKING_DURATION_MIN <= GARAGE_CLOSE_MIN;
+      startMin += GARAGE_SLOT_STEP_MIN
+    ) {
+      const slot = minutesToTime(startMin);
+      if (isPastSlot(dateISO, slot)) continue;
+      const count = countOverlapping(windows, startMin, startMin + GARAGE_BOOKING_DURATION_MIN);
+      if (count >= GARAGE_CAPACITY) fullSlots.push(slot);
+      else availableSlots.push(slot);
+    }
+
+    return { ok: true, availableSlots, fullSlots, capacity: GARAGE_CAPACITY };
+  } catch {
+    return { ok: false, error: "calendar_error" };
+  }
+}
+
 // ============= Aluguer de Carrinhas (Van Rental) =============
 
 export const VAN_TIERS = ["premium", "economica"] as const;
