@@ -6,6 +6,10 @@ const TZ = "Europe/Lisbon";
 
 // Max simultaneous garage-service bookings for the same hour.
 export const GARAGE_CAPACITY = 4;
+const GARAGE_OPEN_MIN = 9 * 60;
+const GARAGE_CLOSE_MIN = 18 * 60;
+const GARAGE_BOOKING_DURATION_MIN = 60;
+const GARAGE_SLOT_STEP_MIN = 30;
 // Google Calendar colorId for garage-service events (Tangerine).
 const GARAGE_COLOR_ID = "6";
 // Per-van colorIds so each rental unit is visually distinct on the calendar.
@@ -29,7 +33,16 @@ export type BookingInput = {
 
 export type BookingResult =
   | { ok: true; eventCreated: boolean; eventLink: string }
-  | { ok: false; error: "slot_taken" | "missing_keys" };
+  | { ok: false; error: "slot_taken" | "missing_keys" | "invalid" | "calendar_error"; availableSlots?: string[] };
+
+type CalendarEvent = {
+  status?: string;
+  summary?: string;
+  description?: string;
+  start?: { dateTime?: string; date?: string };
+  end?: { dateTime?: string; date?: string };
+  extendedProperties?: { private?: Record<string, string | undefined> };
+};
 
 function tzOffset(date: Date, tz: string): string {
   const dtf = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "longOffset" });
@@ -44,12 +57,110 @@ function addHour(time: string): string {
   return `${String(end).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+function timeToMinutes(time: string): number {
+  const [h, m] = time.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function minutesToTime(total: number): string {
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function addMinutesLocal(dateISO: string, time: string, minutes: number) {
+  const base = new Date(`${dateISO}T${time}:00Z`);
+  const next = new Date(base.getTime() + minutes * 60 * 1000);
+  const nextDateISO = next.toISOString().slice(0, 10);
+  const nextTime = next.toISOString().slice(11, 16);
+  return {
+    dateISO: nextDateISO,
+    time: nextTime,
+    dateTime: `${nextDateISO}T${nextTime}:00`,
+  };
+}
+
+function isWeekday(dateISO: string): boolean {
+  const day = new Date(`${dateISO}T12:00:00Z`).getUTCDay();
+  return day !== 0 && day !== 6;
+}
+
+function isValidGarageSlot(dateISO: string, time: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO) || !/^\d{2}:\d{2}$/.test(time)) return false;
+  if (!isWeekday(dateISO)) return false;
+  const startMin = timeToMinutes(time);
+  return startMin >= GARAGE_OPEN_MIN && startMin + GARAGE_BOOKING_DURATION_MIN <= GARAGE_CLOSE_MIN;
+}
+
+function isPastSlot(dateISO: string, time: string): boolean {
+  const nowParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date());
+  const get = (type: string) => nowParts.find((p) => p.type === type)?.value ?? "00";
+  const today = `${get("year")}-${get("month")}-${get("day")}`;
+  if (dateISO < today) return true;
+  if (dateISO > today) return false;
+  return timeToMinutes(time) <= Number(get("hour")) * 60 + Number(get("minute"));
+}
+
+async function listCalendarEvents(
+  timeMin: string,
+  timeMax: string,
+  calHeaders: Record<string, string>,
+  privateExtendedProperty?: string,
+): Promise<CalendarEvent[]> {
+  const params = new URLSearchParams({
+    singleEvents: "true",
+    orderBy: "startTime",
+    timeMin,
+    timeMax,
+    maxResults: "2500",
+  });
+  if (privateExtendedProperty) params.set("privateExtendedProperty", privateExtendedProperty);
+  const url = `${CAL_GW}/calendars/${encodeURIComponent(CALENDAR_ID)}/events?${params.toString()}`;
+  const res = await fetch(url, { headers: calHeaders });
+  if (!res.ok) throw new Error(`Calendar list failed: ${res.status} ${await res.text()}`);
+  const data = (await res.json()) as { items?: CalendarEvent[] };
+  return (data.items ?? []).filter((event) => event.status !== "cancelled");
+}
+
+function isVanRentalEvent(event: CalendarEvent): boolean {
+  const privateProps = event.extendedProperties?.private ?? {};
+  if (privateProps.type === "aluguer" || privateProps.van || privateProps.tier) return true;
+  const text = `${event.summary ?? ""}\n${event.description ?? ""}`.toLowerCase();
+  return text.includes("aluguer") || text.includes("carrinha");
+}
+
+function garageServiceWindows(events: CalendarEvent[], dateISO: string): VanBusy[] {
+  return events
+    .filter((event) => event.start?.dateTime && event.end?.dateTime && !isVanRentalEvent(event))
+    .map((event) => ({
+      startMin: minutesInTz(event.start!.dateTime!, dateISO),
+      endMin: minutesInTz(event.end!.dateTime!, dateISO),
+    }))
+    .filter((window) => window.endMin > window.startMin);
+}
+
+function countOverlapping(windows: VanBusy[], startMin: number, endMin: number): number {
+  return windows.filter((window) => window.startMin < endMin && window.endMin > startMin).length;
+}
+
 export async function createBooking(d: BookingInput): Promise<BookingResult> {
   const lovableKey = process.env.LOVABLE_API_KEY;
   const calKey = process.env.GOOGLE_CALENDAR_API_KEY;
   const sheetsKey = process.env.GOOGLE_SHEETS_API_KEY;
   if (!lovableKey || !calKey || !sheetsKey) {
     return { ok: false, error: "missing_keys" };
+  }
+
+  if (!isValidGarageSlot(d.dateISO, d.time) || isPastSlot(d.dateISO, d.time)) {
+    return { ok: false, error: "invalid" };
   }
 
   const endTime = addHour(d.time);
@@ -71,19 +182,23 @@ export async function createBooking(d: BookingInput): Promise<BookingResult> {
   //    events are ignored — they live on the same calendar but are a
   //    separate resource (tagged with extendedProperties.private.type=aluguer).
   try {
-    const url =
-      `${CAL_GW}/calendars/${encodeURIComponent(CALENDAR_ID)}/events` +
-      `?singleEvents=true&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}` +
-      `&privateExtendedProperty=${encodeURIComponent("type=servico")}`;
-    const res = await fetch(url, { headers: calHeaders });
-    if (res.ok) {
-      const data = (await res.json()) as { items?: unknown[] };
-      if ((data.items?.length ?? 0) >= GARAGE_CAPACITY) {
-        return { ok: false, error: "slot_taken" };
-      }
+    const events = await listCalendarEvents(timeMin, timeMax, calHeaders);
+    const startMin = timeToMinutes(d.time);
+    const serviceCount = countOverlapping(
+      garageServiceWindows(events, d.dateISO),
+      startMin,
+      startMin + GARAGE_BOOKING_DURATION_MIN,
+    );
+    if (serviceCount >= GARAGE_CAPACITY) {
+      const availability = await getGarageAvailableSlots(d.dateISO);
+      return {
+        ok: false,
+        error: "slot_taken",
+        availableSlots: availability.ok ? availability.availableSlots : undefined,
+      };
     }
   } catch {
-    // if the check fails, continue and still attempt booking
+    return { ok: false, error: "calendar_error" };
   }
 
   // 2. Create the calendar event and invite the customer when email is provided.
@@ -102,12 +217,11 @@ export async function createBooking(d: BookingInput): Promise<BookingResult> {
         attendees: d.email ? [{ email: d.email }] : undefined,
       }),
     });
-    if (ev.ok) {
-      const evData = (await ev.json()) as { htmlLink?: string };
-      eventLink = evData.htmlLink ?? "";
-    }
+    if (!ev.ok) return { ok: false, error: "calendar_error" };
+    const evData = (await ev.json()) as { htmlLink?: string };
+    eventLink = evData.htmlLink ?? "";
   } catch {
-    // non-fatal
+    return { ok: false, error: "calendar_error" };
   }
 
   // 3. Log the customer / inquiry in the spreadsheet
