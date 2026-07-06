@@ -317,6 +317,7 @@ export async function createVanBooking(d: VanBookingInput): Promise<VanBookingRe
           description: `Aluguer ${info.label}\nUnidade: ${freeUnit}\nCliente: ${d.name}\nTelefone: ${d.phone}${d.email ? `\nEmail: ${d.email}` : ""}\nDuração: ${d.hours}h\nKm extra: ${kmLabel}\nValor estimado: ${price}€\nCaução: ${deposit}€\n\nDocumentos (WhatsApp ou email): Cartão de Cidadão ou Passaporte, Carta de Condução, Comprovativo de Morada.\n\nA reserva vai ser confirmada pela oficina.`,
           start: { dateTime: startLocal, timeZone: TZ },
           end: { dateTime: endLocal, timeZone: TZ },
+          colorId: VAN_COLOR_IDS[freeUnit],
           extendedProperties: { private: { van: freeUnit, tier: d.tier, type: "aluguer" } },
           attendees: d.email ? [{ email: d.email }] : undefined,
         }),
