@@ -2,7 +2,7 @@ import { createLovableAiGatewayProvider } from "@/lib/ai-gateway.server";
 import { createFileRoute } from "@tanstack/react-router";
 import { convertToModelMessages, streamText, stepCountIs, tool, type UIMessage } from "ai";
 import { z } from "zod";
-import { createBooking, createVanBooking } from "@/lib/booking.server";
+import { createBooking, createVanBooking, getGarageAvailableSlots } from "@/lib/booking.server";
 import { bookingWhatsappLink, vanRentalWhatsappLink } from "@/lib/whatsapp";
 
 const buildSystemPrompt = () => `És o "Assistente da Oficina Vale", uma oficina de reparação automóvel multimarca no Seixal, Portugal.
@@ -45,9 +45,11 @@ Quando o cliente quiser marcar, recolhe nesta ordem (uma pergunta de cada vez):
 6. Marca, modelo e matrícula do carro
 
 Quando tiveres TODOS os dados, usa SEMPRE a ferramenta "criarMarcacao" para verificar a disponibilidade no calendário e marcar automaticamente.
+- Antes de dizer que um horário está ocupado ou de sugerir horários para serviços de oficina, usa "consultarHorariosOficina" para esse dia. A oficina aceita até 4 carros de serviço ao mesmo tempo por hora; alugueres de carrinhas NÃO bloqueiam serviços de oficina.
+- Se um horário pedido estiver cheio, não faças tentativa e erro. Usa os horários devolvidos por "consultarHorariosOficina" e sugere logo até 3 horários livres no mesmo dia. Se não houver nesse dia, pede outro dia útil.
 - Antes de chamar a ferramenta, confirma com o cliente o resumo (serviço, data, hora, nome, telefone, email se dado, e viatura).
 - A data no formato AAAA-MM-DD e a hora em HH:MM (24h).
-- Se a ferramenta devolver "slot_taken", informa que esse horário já está ocupado e pede outra hora.
+- Se a ferramenta devolver "slot_taken", usa os horários disponíveis devolvidos pela ferramenta e sugere logo alternativas concretas.
 - Se a ferramenta devolver sucesso: confirma que a marcação ficou registada, avisa que "a reserva vai ser confirmada pela oficina", e envia o link de WhatsApp (whatsappLink) devolvido pela ferramenta para o cliente confirmar diretamente com a oficina.
 - A data de hoje é ${new Date().toLocaleDateString("pt-PT", { timeZone: "Europe/Lisbon", weekday: "long", year: "numeric", month: "long", day: "numeric" })}. Usa-a para interpretar pedidos como "amanhã" ou "sexta".
 
@@ -71,20 +73,50 @@ export const Route = createFileRoute("/api/chat")({
           model: gateway("google/gemini-3-flash-preview"),
           system: buildSystemPrompt(),
           messages: await convertToModelMessages(messages as UIMessage[]),
-          stopWhen: stepCountIs(5),
+          stopWhen: stepCountIs(50),
           tools: {
+            consultarHorariosOficina: tool({
+              description:
+                "Consulta no Google Calendar os horários livres para serviços de oficina num dia. Considera capacidade de 4 carros por hora e ignora alugueres de carrinhas.",
+              inputSchema: z.object({
+                dateISO: z.string().describe("Data no formato AAAA-MM-DD"),
+              }),
+              execute: async (input) => {
+                const res = await getGarageAvailableSlots(input.dateISO);
+                if (!res.ok) {
+                  return {
+                    ok: false,
+                    error: res.error,
+                    message:
+                      res.error === "invalid"
+                        ? "A data não é um dia útil válido. Pede outro dia entre segunda e sexta."
+                        : "Não foi possível consultar a agenda neste momento.",
+                  };
+                }
+                return {
+                  ok: true,
+                  capacity: res.capacity,
+                  availableSlots: res.availableSlots,
+                  fullSlots: res.fullSlots,
+                  message:
+                    res.availableSlots.length > 0
+                      ? `Horários disponíveis: ${res.availableSlots.join(", ")}. Horários cheios: ${res.fullSlots.join(", ") || "nenhum"}.`
+                      : "Não há horários livres nesse dia para serviços de oficina.",
+                };
+              },
+            }),
             criarMarcacao: tool({
               description:
                 "Verifica a disponibilidade no Google Calendar e cria a marcação se o horário estiver livre. Devolve também um link de WhatsApp para o cliente confirmar com a oficina.",
               inputSchema: z.object({
-                service: z.string().min(2).max(80),
-                name: z.string().min(2).max(80),
-                phone: z.string().min(6).max(20),
-                email: z.string().max(120).optional(),
-                car: z.string().min(2).max(80),
-                plate: z.string().min(2).max(15),
-                dateISO: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-                time: z.string().regex(/^\d{2}:\d{2}$/),
+                service: z.string(),
+                name: z.string(),
+                phone: z.string(),
+                email: z.string().optional(),
+                car: z.string(),
+                plate: z.string(),
+                dateISO: z.string().describe("Data no formato AAAA-MM-DD"),
+                time: z.string().describe("Hora no formato HH:MM"),
               }),
               execute: async (input) => {
                 const dateLabel = new Date(`${input.dateISO}T00:00:00`).toLocaleDateString("pt-PT", {
@@ -102,9 +134,10 @@ export const Route = createFileRoute("/api/chat")({
                   return {
                     ok: false,
                     error: res.error,
+                    availableSlots: res.availableSlots,
                     message:
                       res.error === "slot_taken"
-                        ? "Esse horário já está ocupado. Pede outra hora ao cliente."
+                        ? `Esse horário está cheio. Sugere estes horários disponíveis: ${res.availableSlots?.slice(0, 6).join(", ") || "consulta outro dia útil"}.`
                         : "Não foi possível concluir a marcação por um problema técnico.",
                   };
                 }
@@ -130,12 +163,12 @@ export const Route = createFileRoute("/api/chat")({
                 "Verifica disponibilidade e cria uma reserva de carrinha (Premium ou Económica). Devolve link de WhatsApp para envio dos documentos.",
               inputSchema: z.object({
                 tier: z.enum(["premium", "economica"]),
-                name: z.string().min(2).max(80),
-                phone: z.string().min(6).max(20),
-                email: z.string().max(120).optional(),
-                dateISO: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-                startTime: z.string().regex(/^\d{2}:\d{2}$/),
-                hours: z.number().int().min(3).max(12),
+                name: z.string(),
+                phone: z.string(),
+                email: z.string().optional(),
+                dateISO: z.string().describe("Data no formato AAAA-MM-DD"),
+                startTime: z.string().describe("Hora no formato HH:MM"),
+                hours: z.number().describe("Duração em horas, mínimo 3 e máximo 12"),
                 extraKm: z.enum(["none", "200", "300"]),
               }),
               execute: async (input) => {

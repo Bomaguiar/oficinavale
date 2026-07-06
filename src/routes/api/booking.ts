@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { createBooking } from "@/lib/booking.server";
+import { createBooking, getGarageAvailableSlots } from "@/lib/booking.server";
 
 const schema = z.object({
   service: z.string().min(2).max(80),
@@ -17,6 +17,24 @@ const schema = z.object({
 export const Route = createFileRoute("/api/booking")({
   server: {
     handlers: {
+      GET: async ({ request }) => {
+        const url = new URL(request.url);
+        const dateISO = url.searchParams.get("dateISO") ?? "";
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) {
+          return Response.json({ ok: false, error: "invalid_input" }, { status: 400 });
+        }
+        const result = await getGarageAvailableSlots(dateISO);
+        if (!result.ok) {
+          const status = result.error === "missing_keys" || result.error === "calendar_error" ? 500 : 400;
+          return Response.json({ ok: false, error: result.error }, { status });
+        }
+        return Response.json({
+          ok: true,
+          availableSlots: result.availableSlots,
+          fullSlots: result.fullSlots,
+          capacity: result.capacity,
+        });
+      },
       POST: async ({ request }) => {
         const json = (await request.json().catch(() => null)) as unknown;
         const parsed = schema.safeParse(json);
@@ -25,8 +43,8 @@ export const Route = createFileRoute("/api/booking")({
         }
         const result = await createBooking(parsed.data);
         if (!result.ok) {
-          const status = result.error === "missing_keys" ? 500 : 200;
-          return Response.json({ ok: false, error: result.error }, { status });
+          const status = result.error === "missing_keys" || result.error === "calendar_error" ? 500 : 200;
+          return Response.json({ ok: false, error: result.error, availableSlots: result.availableSlots }, { status });
         }
         return Response.json({ ok: true, eventCreated: result.eventCreated });
       },

@@ -75,7 +75,6 @@ const SLOTS = [
   "16:00",
   "16:30",
   "17:00",
-  "17:30",
 ];
 
 function nextWeekdays(count = 14) {
@@ -151,6 +150,12 @@ export function BookingModal({
   >(null);
   const [submitting, setSubmitting] = useState(false);
   const [slotTaken, setSlotTaken] = useState(false);
+  const [availability, setAvailability] = useState<null | {
+    availableSlots: string[];
+    fullSlots: string[];
+    capacity: number;
+  }>(null);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
 
   const dates = useMemo(() => nextWeekdays(14), []);
 
@@ -164,8 +169,42 @@ export function BookingModal({
       setErrors({});
       setSubmitting(false);
       setSlotTaken(false);
+      setAvailability(null);
+      setAvailabilityLoading(false);
     }
   }, [open, initialService]);
+
+  useEffect(() => {
+    if (!open || !date) {
+      setAvailability(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const dateISO = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+      date.getDate(),
+    ).padStart(2, "0")}`;
+
+    setAvailabilityLoading(true);
+    setAvailability(null);
+    fetch(`/api/booking?dateISO=${dateISO}`, { signal: controller.signal })
+      .then((res) => res.json())
+      .then((data: { ok?: boolean; availableSlots?: string[]; fullSlots?: string[]; capacity?: number }) => {
+        if (data.ok) {
+          setAvailability({
+            availableSlots: data.availableSlots ?? [],
+            fullSlots: data.fullSlots ?? [],
+            capacity: data.capacity ?? 4,
+          });
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setAvailabilityLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [open, date]);
 
   const toggleService = (s: string) => {
     setSelectedServices((prev) => {
@@ -412,7 +451,11 @@ export function BookingModal({
                         return (
                           <button
                             key={d.toISOString()}
-                            onClick={() => setDate(d)}
+                            onClick={() => {
+                              setDate(d);
+                              setTime(null);
+                              setSlotTaken(false);
+                            }}
                             className={`flex-shrink-0 rounded-lg border px-3 py-2 text-xs uppercase tracking-wide ${
                               sel
                                 ? "border-brand bg-brand/10 text-foreground"
@@ -428,22 +471,34 @@ export function BookingModal({
                   <div>
                     <p className="text-sm text-muted-foreground mb-2">Escolha a hora</p>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {SLOTS.map((s) => (
-                        <button
-                          key={s}
-                          onClick={() => setTime(s)}
-                          className={`rounded-md border px-2 py-2 text-sm font-medium ${
-                            time === s
-                              ? "border-brand bg-brand/10 text-foreground"
-                              : "border-border hover:border-white/30 text-muted-foreground"
-                          }`}
-                        >
-                          {s}
-                        </button>
-                      ))}
+                      {SLOTS.map((s) => {
+                        const blocked = !!availability && !availability.availableSlots.includes(s);
+                        return (
+                          <button
+                            key={s}
+                            onClick={() => {
+                              if (!blocked) setTime(s);
+                            }}
+                            disabled={blocked}
+                            className={`rounded-md border px-2 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40 ${
+                              time === s
+                                ? "border-brand bg-brand/10 text-foreground"
+                                : blocked
+                                  ? "border-border bg-background text-muted-foreground line-through"
+                                  : "border-border hover:border-white/30 text-muted-foreground"
+                            }`}
+                          >
+                            {s}
+                          </button>
+                        );
+                      })}
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">
-                      Apenas dias úteis, 09:00–18:00.
+                      {availabilityLoading
+                        ? "A consultar disponibilidade..."
+                        : availability
+                          ? `Até ${availability.capacity} carros por hora. Horas riscadas estão completas.`
+                          : "Apenas dias úteis, 09:00–18:00."}
                     </p>
                   </div>
                   <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-2">
