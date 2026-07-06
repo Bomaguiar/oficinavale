@@ -4,6 +4,17 @@ const CALENDAR_ID = "primary";
 const SPREADSHEET_ID = "1G7Z0V7P1nAIpeouAYU5p2b5OVT1g5DNuC9AaoDE9tc8";
 const TZ = "Europe/Lisbon";
 
+// Max simultaneous garage-service bookings for the same hour.
+export const GARAGE_CAPACITY = 4;
+// Google Calendar colorId for garage-service events (Tangerine).
+const GARAGE_COLOR_ID = "6";
+// Per-van colorIds so each rental unit is visually distinct on the calendar.
+const VAN_COLOR_IDS: Record<string, string> = {
+  "Premium 1": "9",     // Blueberry
+  "Económica 1": "10",  // Basil
+  "Económica 2": "5",   // Banana
+};
+
 export type BookingInput = {
   service: string;
   name: string;
