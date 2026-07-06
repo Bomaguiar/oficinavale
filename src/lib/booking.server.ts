@@ -55,24 +55,24 @@ export async function createBooking(d: BookingInput): Promise<BookingResult> {
     "Content-Type": "application/json",
   };
 
-  // 1. Check availability via freebusy
+  // 1. Check garage-service availability. The garage can host up to
+  //    GARAGE_CAPACITY concurrent services in the same hour. Van rental
+  //    events are ignored — they live on the same calendar but are a
+  //    separate resource (tagged with extendedProperties.private.type=aluguer).
   try {
-    const fb = await fetch(`${CAL_GW}/freeBusy`, {
-      method: "POST",
-      headers: calHeaders,
-      body: JSON.stringify({ timeMin, timeMax, timeZone: TZ, items: [{ id: CALENDAR_ID }] }),
-    });
-    if (fb.ok) {
-      const fbData = (await fb.json()) as {
-        calendars?: Record<string, { busy?: { start: string; end: string }[] }>;
-      };
-      const busy = fbData.calendars?.[CALENDAR_ID]?.busy ?? [];
-      if (busy.length > 0) {
+    const url =
+      `${CAL_GW}/calendars/${encodeURIComponent(CALENDAR_ID)}/events` +
+      `?singleEvents=true&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}` +
+      `&privateExtendedProperty=${encodeURIComponent("type=servico")}`;
+    const res = await fetch(url, { headers: calHeaders });
+    if (res.ok) {
+      const data = (await res.json()) as { items?: unknown[] };
+      if ((data.items?.length ?? 0) >= GARAGE_CAPACITY) {
         return { ok: false, error: "slot_taken" };
       }
     }
   } catch {
-    // if freebusy fails, continue and still attempt booking
+    // if the check fails, continue and still attempt booking
   }
 
   // 2. Create the calendar event and invite the customer when email is provided.
@@ -86,6 +86,8 @@ export async function createBooking(d: BookingInput): Promise<BookingResult> {
         description: `Marcação Oficina Vale\nServiço: ${d.service}\nCliente: ${d.name}\nTelefone: ${d.phone}${d.email ? `\nEmail: ${d.email}` : ""}\nViatura: ${d.car}\nMatrícula: ${d.plate}`,
         start: { dateTime: startLocal, timeZone: TZ },
         end: { dateTime: endLocal, timeZone: TZ },
+        colorId: GARAGE_COLOR_ID,
+        extendedProperties: { private: { type: "servico" } },
         attendees: d.email ? [{ email: d.email }] : undefined,
       }),
     });
