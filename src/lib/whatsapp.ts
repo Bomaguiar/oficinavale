@@ -3,21 +3,13 @@ export const PHONE_DISPLAY = "962 527 006";
 export const WHATSAPP_NUMBER = "351962527006";
 export const EMAIL = "reservas@oficinavale.com";
 
-function isMobileUA() {
-  if (typeof navigator === "undefined") return false;
-  return /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(
-    navigator.userAgent,
-  );
-}
-
 export function whatsappLink(message: string) {
   const text = encodeURIComponent(message);
-  // On mobile, web.whatsapp.com shows a "use on computer" screen — use api.whatsapp.com
-  // which deep-links straight into the WhatsApp app. On desktop, use web.whatsapp.com.
-  if (isMobileUA()) {
-    return `https://api.whatsapp.com/send?phone=${WHATSAPP_NUMBER}&text=${text}`;
-  }
-  return `https://web.whatsapp.com/send?phone=${WHATSAPP_NUMBER}&text=${text}&type=phone_number&app_absent=0`;
+  // wa.me is WhatsApp's official universal link: it opens the installed
+  // WhatsApp app on mobile and WhatsApp Web on desktop, without forcing a
+  // download screen. Avoid api.whatsapp.com / web.whatsapp.com which push
+  // users through the "download WhatsApp" interstitial.
+  return `https://wa.me/${WHATSAPP_NUMBER}?text=${text}`;
 }
 
 export function bookingWhatsappLink(data: {

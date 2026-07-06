@@ -4,6 +4,17 @@ const CALENDAR_ID = "primary";
 const SPREADSHEET_ID = "1G7Z0V7P1nAIpeouAYU5p2b5OVT1g5DNuC9AaoDE9tc8";
 const TZ = "Europe/Lisbon";
 
+// Max simultaneous garage-service bookings for the same hour.
+export const GARAGE_CAPACITY = 4;
+// Google Calendar colorId for garage-service events (Tangerine).
+const GARAGE_COLOR_ID = "6";
+// Per-van colorIds so each rental unit is visually distinct on the calendar.
+const VAN_COLOR_IDS: Record<string, string> = {
+  "Premium 1": "9",     // Blueberry
+  "Económica 1": "10",  // Basil
+  "Económica 2": "5",   // Banana
+};
+
 export type BookingInput = {
   service: string;
   name: string;
@@ -55,24 +66,24 @@ export async function createBooking(d: BookingInput): Promise<BookingResult> {
     "Content-Type": "application/json",
   };
 
-  // 1. Check availability via freebusy
+  // 1. Check garage-service availability. The garage can host up to
+  //    GARAGE_CAPACITY concurrent services in the same hour. Van rental
+  //    events are ignored — they live on the same calendar but are a
+  //    separate resource (tagged with extendedProperties.private.type=aluguer).
   try {
-    const fb = await fetch(`${CAL_GW}/freeBusy`, {
-      method: "POST",
-      headers: calHeaders,
-      body: JSON.stringify({ timeMin, timeMax, timeZone: TZ, items: [{ id: CALENDAR_ID }] }),
-    });
-    if (fb.ok) {
-      const fbData = (await fb.json()) as {
-        calendars?: Record<string, { busy?: { start: string; end: string }[] }>;
-      };
-      const busy = fbData.calendars?.[CALENDAR_ID]?.busy ?? [];
-      if (busy.length > 0) {
+    const url =
+      `${CAL_GW}/calendars/${encodeURIComponent(CALENDAR_ID)}/events` +
+      `?singleEvents=true&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}` +
+      `&privateExtendedProperty=${encodeURIComponent("type=servico")}`;
+    const res = await fetch(url, { headers: calHeaders });
+    if (res.ok) {
+      const data = (await res.json()) as { items?: unknown[] };
+      if ((data.items?.length ?? 0) >= GARAGE_CAPACITY) {
         return { ok: false, error: "slot_taken" };
       }
     }
   } catch {
-    // if freebusy fails, continue and still attempt booking
+    // if the check fails, continue and still attempt booking
   }
 
   // 2. Create the calendar event and invite the customer when email is provided.
@@ -86,6 +97,8 @@ export async function createBooking(d: BookingInput): Promise<BookingResult> {
         description: `Marcação Oficina Vale\nServiço: ${d.service}\nCliente: ${d.name}\nTelefone: ${d.phone}${d.email ? `\nEmail: ${d.email}` : ""}\nViatura: ${d.car}\nMatrícula: ${d.plate}`,
         start: { dateTime: startLocal, timeZone: TZ },
         end: { dateTime: endLocal, timeZone: TZ },
+        colorId: GARAGE_COLOR_ID,
+        extendedProperties: { private: { type: "servico" } },
         attendees: d.email ? [{ email: d.email }] : undefined,
       }),
     });
@@ -304,6 +317,7 @@ export async function createVanBooking(d: VanBookingInput): Promise<VanBookingRe
           description: `Aluguer ${info.label}\nUnidade: ${freeUnit}\nCliente: ${d.name}\nTelefone: ${d.phone}${d.email ? `\nEmail: ${d.email}` : ""}\nDuração: ${d.hours}h\nKm extra: ${kmLabel}\nValor estimado: ${price}€\nCaução: ${deposit}€\n\nDocumentos (WhatsApp ou email): Cartão de Cidadão ou Passaporte, Carta de Condução, Comprovativo de Morada.\n\nA reserva vai ser confirmada pela oficina.`,
           start: { dateTime: startLocal, timeZone: TZ },
           end: { dateTime: endLocal, timeZone: TZ },
+          colorId: VAN_COLOR_IDS[freeUnit],
           extendedProperties: { private: { van: freeUnit, tier: d.tier, type: "aluguer" } },
           attendees: d.email ? [{ email: d.email }] : undefined,
         }),
