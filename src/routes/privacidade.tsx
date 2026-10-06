@@ -29,7 +29,7 @@ function Privacy() {
         </p>
 
         <Section title="Responsável pelo tratamento">
-          Oficina Vale — Praceta José Sebastião e Silva 18, Seixal, Portugal. Contacto: 962 527 006.
+          Oficina Vale — R. Álvaro Ferreira Alves 17A, Corroios, Portugal. Contacto: 962 527 006.
         </Section>
 
         <Section title="Dados recolhidos">

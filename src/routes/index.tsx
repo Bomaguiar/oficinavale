@@ -38,16 +38,16 @@ import heroBg from "@/assets/hero-workshop-bg.jpg";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Oficina Vale — Oficina Auto no Seixal | Marcações Online" },
+      { title: "Oficina Vale — Oficina Auto em Corroios | Marcações Online" },
       {
         name: "description",
         content:
-          "Oficina multimarca no Seixal. Manutenção, travões, diagnóstico, pneus, restauro de faróis e pré-IPO. Orçamento gratuito e marcação online em 30 segundos.",
+          "Oficina multimarca em Corroios. Manutenção, travões, diagnóstico, pneus, restauro de faróis e pré-IPO. Orçamento gratuito e marcação online em 30 segundos.",
       },
-      { property: "og:title", content: "Oficina Vale — Oficina Auto no Seixal" },
+      { property: "og:title", content: "Oficina Vale — Oficina Auto em Corroios" },
       {
         property: "og:description",
-        content: "A sua oficina de confiança no Seixal. Marcação online em 30 segundos.",
+        content: "A sua oficina de confiança em Corroios. Marcação online em 30 segundos.",
       },
       { property: "og:url", content: "/" },
     ],
@@ -650,7 +650,7 @@ function Index() {
           <div>
             <p className="text-brand text-sm font-medium uppercase tracking-wider">Onde estamos</p>
             <h2 className="font-display text-4xl sm:text-5xl font-bold mt-2 text-balance">
-              Praceta José Sebastião e Silva 18.
+              R. Álvaro Ferreira Alves 17A, Corroios.
             </h2>
 
             <div className="mt-8 space-y-5">
@@ -692,14 +692,14 @@ function Index() {
                 <div>
                   <p className="font-medium">Morada</p>
                   <p className="text-muted-foreground text-sm">
-                    Praceta José Sebastião e Silva 18
+                    R. Álvaro Ferreira Alves 17A, Corroios
                   </p>
                 </div>
               </div>
             </div>
 
             <a
-              href="https://www.google.com/maps/dir/?api=1&destination=Praceta+Jos%C3%A9+Sebasti%C3%A3o+e+Silva+18%2C+Seixal"
+              href="https://www.google.com/maps/dir/?api=1&destination=R.%C3%81lvaro+Ferreira+Alves+17A%2C+2855-591+Corroios"
               target="_blank"
               rel="noopener noreferrer"
               className="mt-8 inline-flex items-center gap-2 rounded-lg border border-border bg-background px-5 py-3 text-sm font-medium transition-all duration-300 hover:scale-105 hover:border-white/40 hover:shadow-lg"
@@ -711,7 +711,7 @@ function Index() {
           <div className="rounded-2xl overflow-hidden border border-border bg-surface min-h-[320px]">
             <iframe
               title="Mapa Oficina Vale"
-              src="https://www.google.com/maps?q=Praceta+Jos%C3%A9+Sebasti%C3%A3o+e+Silva+18%2C+Seixal&output=embed"
+              src="https://www.google.com/maps?q=R.+%C3%81lvaro+Ferreira+Alves+17A%2C+2855-591+Corroios&output=embed"
               className="w-full h-full min-h-[320px] grayscale invert-[0.92] hue-rotate-180"
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
@@ -769,7 +769,7 @@ function Index() {
           </div>
           <div>
             <p className="font-semibold mb-3">Contacto</p>
-            <p className="text-muted-foreground">Praceta José Sebastião e Silva 18</p>
+            <p className="text-muted-foreground">R. Álvaro Ferreira Alves 17A, Corroios</p>
             <a
               href={`tel:${PHONE}`}
               className="block mt-2 text-muted-foreground hover:text-foreground"
