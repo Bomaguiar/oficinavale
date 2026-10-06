@@ -9,17 +9,17 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
-import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as ApiVanBookingRouteImport } from './routes/api/van-booking'
-import { Route as ApiVanAvailabilityRouteImport } from './routes/api/van-availability'
-import { Route as ApiChatRouteImport } from './routes/api/chat'
+import { Route as PrivacidadeRouteImport } from './routes/privacidade'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as ApiBookingRouteImport } from './routes/api/booking'
+import { Route as ApiChatRouteImport } from './routes/api/chat'
+import { Route as ApiVanAvailabilityRouteImport } from './routes/api/van-availability'
+import { Route as ApiVanBookingRouteImport } from './routes/api/van-booking'
 
-const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
-  id: '/sitemap.xml',
-  path: '/sitemap.xml',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacidadeRoute = PrivacidadeRouteImport.update({
@@ -27,19 +27,14 @@ const PrivacidadeRoute = PrivacidadeRouteImport.update({
   path: '/privacidade',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiVanBookingRoute = ApiVanBookingRouteImport.update({
-  id: '/api/van-booking',
-  path: '/api/van-booking',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiVanAvailabilityRoute = ApiVanAvailabilityRouteImport.update({
-  id: '/api/van-availability',
-  path: '/api/van-availability',
+const ApiBookingRoute = ApiBookingRouteImport.update({
+  id: '/api/booking',
+  path: '/api/booking',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiChatRoute = ApiChatRouteImport.update({
@@ -47,9 +42,14 @@ const ApiChatRoute = ApiChatRouteImport.update({
   path: '/api/chat',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiBookingRoute = ApiBookingRouteImport.update({
-  id: '/api/booking',
-  path: '/api/booking',
+const ApiVanAvailabilityRoute = ApiVanAvailabilityRouteImport.update({
+  id: '/api/van-availability',
+  path: '/api/van-availability',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiVanBookingRoute = ApiVanBookingRouteImport.update({
+  id: '/api/van-booking',
+  path: '/api/van-booking',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -123,11 +123,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/sitemap.xml': {
-      id: '/sitemap.xml'
-      path: '/sitemap.xml'
-      fullPath: '/sitemap.xml'
-      preLoaderRoute: typeof SitemapDotxmlRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacidade': {
@@ -137,25 +137,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrivacidadeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/van-booking': {
-      id: '/api/van-booking'
-      path: '/api/van-booking'
-      fullPath: '/api/van-booking'
-      preLoaderRoute: typeof ApiVanBookingRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/van-availability': {
-      id: '/api/van-availability'
-      path: '/api/van-availability'
-      fullPath: '/api/van-availability'
-      preLoaderRoute: typeof ApiVanAvailabilityRouteImport
+    '/api/booking': {
+      id: '/api/booking'
+      path: '/api/booking'
+      fullPath: '/api/booking'
+      preLoaderRoute: typeof ApiBookingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/chat': {
@@ -165,11 +158,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiChatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/booking': {
-      id: '/api/booking'
-      path: '/api/booking'
-      fullPath: '/api/booking'
-      preLoaderRoute: typeof ApiBookingRouteImport
+    '/api/van-availability': {
+      id: '/api/van-availability'
+      path: '/api/van-availability'
+      fullPath: '/api/van-availability'
+      preLoaderRoute: typeof ApiVanAvailabilityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/van-booking': {
+      id: '/api/van-booking'
+      path: '/api/van-booking'
+      fullPath: '/api/van-booking'
+      preLoaderRoute: typeof ApiVanBookingRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
