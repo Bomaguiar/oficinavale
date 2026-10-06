@@ -23,11 +23,13 @@ const JSONLD = {
   priceRange: "€€",
   address: {
     "@type": "PostalAddress",
-    streetAddress: "Praceta José Sebastião e Silva 18",
-    addressLocality: "Seixal",
+    streetAddress: "R. Álvaro Ferreira Alves 17A",
+    addressLocality: "Corroios",
+    postalCode: "2855-591",
+    addressRegion: "Setúbal",
     addressCountry: "PT",
   },
-  geo: { "@type": "GeoCoordinates", latitude: 38.6402, longitude: -9.1031 },
+  geo: { "@type": "GeoCoordinates", latitude: 38.6265367, longitude: -9.1515507 },
   openingHoursSpecification: [
     {
       "@type": "OpeningHoursSpecification",
@@ -112,23 +114,23 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Oficina Vale — Oficina Auto no Seixal | Marcações Online" },
+      { title: "Oficina Vale — Oficina Auto em Corroios | Marcações Online" },
       {
         name: "description",
         content:
-          "Oficina multimarca no Seixal. Manutenção, travões, diagnóstico, pneus e mais. Orçamento gratuito. Marcação online em 30 segundos.",
+          "Oficina multimarca em Corroios. Manutenção, travões, diagnóstico e mais. Orçamento gratuito. Marcação online em 30 segundos.",
       },
       { name: "author", content: "Oficina Vale" },
       { name: "theme-color", content: "#0D0D0D" },
-      { property: "og:title", content: "Oficina Vale — Oficina Auto no Seixal | Marcações Online" },
+      { property: "og:title", content: "Oficina Vale — Oficina Auto em Corroios | Marcações Online" },
       {
         property: "og:description",
-        content: "A sua oficina de confiança no Seixal. Marcação online em 30 segundos.",
+        content: "A sua oficina de confiança em Corroios. Marcação online em 30 segundos.",
       },
       { property: "og:type", content: "website" },
       { property: "og:locale", content: "pt_PT" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "Oficina Vale — Oficina Auto no Seixal | Marcações Online" },
+      { name: "twitter:title", content: "Oficina Vale — Oficina Auto em Corroios | Marcações Online" },
       { name: "description", content: "Bem vindo a oficina Vale, uma oficina onde nos destacamos pela honestidade e profissionalismo e sempre com os melhores preços do mercado, tratamos do seu veícul" },
       { property: "og:description", content: "Bem vindo a oficina Vale, uma oficina onde nos destacamos pela honestidade e profissionalismo e sempre com os melhores preços do mercado, tratamos do seu veícul" },
       { name: "twitter:description", content: "Bem vindo a oficina Vale, uma oficina onde nos destacamos pela honestidade e profissionalismo e sempre com os melhores preços do mercado, tratamos do seu veícul" },
