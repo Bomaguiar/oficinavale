@@ -14,16 +14,166 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      profiles: {
+        Row: {
+          created_at: string
+          email: string | null
+          full_name: string | null
+          id: string
+          phone: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email?: string | null
+          full_name?: string | null
+          id: string
+          phone?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          full_name?: string | null
+          id?: string
+          phone?: string | null
+        }
+        Relationships: []
+      }
+      service_packages: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          name: string
+          note: string | null
+          price_label: string
+          sort_order: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name: string
+          note?: string | null
+          price_label?: string
+          sort_order?: number
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name?: string
+          note?: string | null
+          price_label?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      service_records: {
+        Row: {
+          car: string
+          created_at: string
+          customer_id: string
+          id: string
+          notes: string | null
+          plate: string | null
+          price: number | null
+          service: string
+          service_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          car: string
+          created_at?: string
+          customer_id: string
+          id?: string
+          notes?: string | null
+          plate?: string | null
+          price?: number | null
+          service: string
+          service_date?: string
+        }
+        Update: {
+          car?: string
+          created_at?: string
+          customer_id?: string
+          id?: string
+          notes?: string | null
+          plate?: string | null
+          price?: number | null
+          service?: string
+          service_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_records_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      van_rates: {
+        Row: {
+          deposit: number
+          rate_weekday: number
+          rate_weekend: number
+          tier: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          deposit: number
+          rate_weekday: number
+          rate_weekend: number
+          tier: string
+          updated_at?: string
+        }
+        Update: {
+          deposit?: number
+          rate_weekday?: number
+          rate_weekend?: number
+          tier?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "user"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +300,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "user"],
+    },
   },
 } as const
