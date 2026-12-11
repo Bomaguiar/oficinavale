@@ -27,6 +27,10 @@ function ContaPage() {
     queryKey: ["profile", user.id],
     queryFn: async () => (await supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle()).data,
   });
+  const isAdmin = useQuery({
+    queryKey: ["is-admin", user.id],
+    queryFn: async () => (await supabase.rpc("has_role", { _user_id: user.id, _role: "admin" })).data === true,
+  });
   const records = useQuery({
     queryKey: ["records", user.id],
     queryFn: async () => {
@@ -45,6 +49,15 @@ function ContaPage() {
         </div>
         <h1 className="mt-6 text-3xl font-bold text-foreground">Olá{profile.data?.full_name ? `, ${profile.data.full_name}` : ""}</h1>
         <p className="mt-1 text-sm text-muted-foreground">Histórico de serviços feitos ao seu carro.</p>
+        {isAdmin.data && (
+          <div className="mt-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-brand/40 bg-brand/10 p-4">
+            <div className="min-w-0">
+              <div className="font-semibold text-foreground">Conta de administrador</div>
+              <div className="text-sm text-muted-foreground">Gerir pacotes, preços das carrinhas e clientes.</div>
+            </div>
+            <Link to="/admin" className="shrink-0 h-10 inline-flex items-center rounded-md bg-brand px-4 text-sm font-semibold text-brand-foreground">Painel admin</Link>
+          </div>
+        )}
 
         <div className="mt-8 space-y-3">
           {records.isLoading && <p className="text-sm text-muted-foreground">A carregar…</p>}
