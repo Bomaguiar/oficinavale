@@ -47,6 +47,7 @@ export type Database = {
           name: string
           note: string | null
           price_label: string
+          sku: string | null
           sort_order: number
         }
         ComputedFields: never
@@ -57,6 +58,7 @@ export type Database = {
           name: string
           note?: string | null
           price_label?: string
+          sku?: string | null
           sort_order?: number
         }
         Update: {
@@ -66,6 +68,7 @@ export type Database = {
           name?: string
           note?: string | null
           price_label?: string
+          sku?: string | null
           sort_order?: number
         }
         Relationships: []
@@ -81,6 +84,7 @@ export type Database = {
           price: number | null
           service: string
           service_date: string
+          sku: string | null
         }
         ComputedFields: never
         Insert: {
@@ -93,6 +97,7 @@ export type Database = {
           price?: number | null
           service: string
           service_date?: string
+          sku?: string | null
         }
         Update: {
           car?: string
@@ -104,6 +109,7 @@ export type Database = {
           price?: number | null
           service?: string
           service_date?: string
+          sku?: string | null
         }
         Relationships: [
           {

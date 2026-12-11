@@ -8,6 +8,13 @@
       "when": 1796939889750,
       "tag": "0000_accounts_packages_history",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797020503734,
+      "tag": "0001_package_sku",
+      "breakpoints": true
     }
   ]
 }

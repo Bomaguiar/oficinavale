@@ -68,17 +68,17 @@ function AdminPage() {
   );
 }
 
-type Pkg = { id: string; name: string; price_label: string; note: string | null; sort_order: number; active: boolean };
+type Pkg = { id: string; sku: string | null; name: string; price_label: string; note: string | null; sort_order: number; active: boolean };
 
 function Packages() {
   const qc = useQueryClient();
   const list = useQuery({
     queryKey: ["admin-packages"],
-    queryFn: async () => (await supabase.from("service_packages").select("id,name,price_label,note,sort_order,active").order("sort_order")).data ?? [],
+    queryFn: async () => (await supabase.from("service_packages").select("id,sku,name,price_label,note,sort_order,active").order("sort_order")).data ?? [],
   });
   const save = useMutation({
     mutationFn: async (p: Pkg) => {
-      const { error } = await supabase.from("service_packages").update({ name: p.name, price_label: p.price_label, note: p.note || null, sort_order: p.sort_order, active: p.active }).eq("id", p.id);
+      const { error } = await supabase.from("service_packages").update({ sku: p.sku?.trim().toUpperCase() || null, name: p.name, price_label: p.price_label, note: p.note || null, sort_order: p.sort_order, active: p.active }).eq("id", p.id);
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-packages"] }),
@@ -93,7 +93,7 @@ function Packages() {
   const add = useMutation({
     mutationFn: async () => {
       const max = Math.max(0, ...(list.data ?? []).map((p) => p.sort_order));
-      const { error } = await supabase.from("service_packages").insert({ name: "Novo serviço", price_label: "", sort_order: max + 1 });
+      const { error } = await supabase.from("service_packages").insert({ name: "Novo serviço", price_label: "", sort_order: max + 1, sku: `SRV-${String(max + 1).padStart(3, "0")}-${Date.now().toString(36).slice(-3).toUpperCase()}` });
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-packages"] }),
@@ -102,6 +102,7 @@ function Packages() {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">Estes serviços e preços aparecem em "Marcar Serviço". Escreva o preço como quer que apareça, ex.: "desde 189,90 €" (IVA incluído).</p>
+      {save.isError && <p className="text-sm text-destructive">Não foi possível guardar — o SKU tem de ser único.</p>}
       {list.data?.map((p) => <PackageRow key={p.id} pkg={p} onSave={(x) => save.mutate(x)} onDelete={() => { if (confirm(`Apagar "${p.name}"?`)) del.mutate(p.id); }} />)}
       <button onClick={() => add.mutate()} className={btn}>+ Adicionar serviço</button>
     </div>
@@ -112,7 +113,8 @@ function PackageRow({ pkg, onSave, onDelete }: { pkg: Pkg; onSave: (p: Pkg) => v
   const [p, setP] = useState(pkg);
   const dirty = JSON.stringify(p) !== JSON.stringify(pkg);
   return (
-    <div className="rounded-lg border border-border p-3 grid gap-2 sm:grid-cols-[2fr_1.3fr_2fr_70px_auto] items-center">
+    <div className="rounded-lg border border-border p-3 grid gap-2 sm:grid-cols-[110px_2fr_1.3fr_2fr_70px_auto] items-center">
+      <input aria-label="SKU" placeholder="SKU" className={`${field} font-mono uppercase`} value={p.sku ?? ""} onChange={(e) => setP({ ...p, sku: e.target.value })} />
       <input aria-label="Nome" className={field} value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} />
       <input aria-label="Preço" placeholder="Preço" className={field} value={p.price_label} onChange={(e) => setP({ ...p, price_label: e.target.value })} />
       <input aria-label="Nota" placeholder="Nota (opcional)" className={field} value={p.note ?? ""} onChange={(e) => setP({ ...p, note: e.target.value })} />
@@ -190,8 +192,12 @@ function Customers() {
 
 function CustomerRecords({ id, name }: { id: string; name: string }) {
   const qc = useQueryClient();
-  const empty = { car: "", plate: "", service: "", service_date: new Date().toISOString().slice(0, 10), price: "", notes: "" };
+  const empty = { car: "", plate: "", service: "", sku: "", service_date: new Date().toISOString().slice(0, 10), price: "", notes: "" };
   const [f, setF] = useState(empty);
+  const pkgs = useQuery({
+    queryKey: ["admin-packages"],
+    queryFn: async () => (await supabase.from("service_packages").select("id,sku,name,price_label,note,sort_order,active").order("sort_order")).data ?? [],
+  });
   const records = useQuery({
     queryKey: ["records", id],
     queryFn: async () => (await supabase.from("service_records").select("*").eq("customer_id", id).order("service_date", { ascending: false })).data ?? [],
@@ -199,7 +205,7 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
   const add = useMutation({
     mutationFn: async () => {
       const { error } = await supabase.from("service_records").insert({
-        customer_id: id, car: f.car, plate: f.plate || null, service: f.service, service_date: f.service_date,
+        customer_id: id, car: f.car, plate: f.plate || null, service: f.service, sku: f.sku || null, service_date: f.service_date,
         price: f.price ? Number(f.price.replace(",", ".")) : null, notes: f.notes || null,
       });
       if (error) throw error;
@@ -216,7 +222,10 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
       <form onSubmit={(e) => { e.preventDefault(); add.mutate(); }} className="mt-4 rounded-lg border border-border p-4 grid gap-2 sm:grid-cols-2">
         <input required placeholder="Carro (ex.: Renault Clio)" className={field} value={f.car} onChange={(e) => setF({ ...f, car: e.target.value })} />
         <input placeholder="Matrícula" className={field} value={f.plate} onChange={(e) => setF({ ...f, plate: e.target.value })} />
-        <input required placeholder="Serviço feito" className={field} value={f.service} onChange={(e) => setF({ ...f, service: e.target.value })} />
+        <select required aria-label="Serviço feito" className={field} value={f.sku} onChange={(e) => { const k = pkgs.data?.find((x) => x.sku === e.target.value); setF({ ...f, sku: e.target.value, service: k?.name ?? "" }); }}>
+          <option value="">Escolha o serviço…</option>
+          {pkgs.data?.filter((x) => x.sku).map((x) => <option key={x.id} value={x.sku!}>{x.sku} — {x.name}</option>)}
+        </select>
         <input type="date" required className={field} value={f.service_date} onChange={(e) => setF({ ...f, service_date: e.target.value })} />
         <input placeholder="Preço €" inputMode="decimal" className={field} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />
         <input placeholder="Notas" className={field} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
@@ -227,7 +236,7 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
         {records.data?.map((r) => (
           <div key={r.id} className="rounded-md border border-border p-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
             <div className="min-w-0">
-              <div className="text-sm font-medium text-foreground">{r.service}</div>
+              <div className="text-sm font-medium text-foreground">{r.sku && <span className="font-mono text-xs text-muted-foreground mr-2">{r.sku}</span>}{r.service}</div>
               <div className="text-xs text-muted-foreground">{new Date(r.service_date).toLocaleDateString("pt-PT")} · {r.car}{r.plate ? ` · ${r.plate}` : ""}{r.price != null ? ` · ${Number(r.price).toFixed(2)} €` : ""}</div>
               {r.notes && <div className="text-xs text-muted-foreground mt-1">{r.notes}</div>}
             </div>
