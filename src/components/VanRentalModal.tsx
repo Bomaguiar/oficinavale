@@ -1,3 +1,4 @@
+import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -101,6 +102,23 @@ export function VanRentalModal({
   onOpenChange: (v: boolean) => void;
 }) {
   const [step, setStep] = useState(1);
+  const [TIERS_LIVE, setTiersLive] = useState(TIERS);
+  useEffect(() => {
+    supabase
+      .from("van_rates")
+      .select("tier, rate_weekday, rate_weekend, deposit")
+      .then(({ data }) => {
+        if (!data) return;
+        setTiersLive(
+          TIERS.map((t) => {
+            const r = data.find((x) => x.tier === t.id);
+            return r
+              ? { ...t, rateWeekday: Number(r.rate_weekday), rateWeekend: Number(r.rate_weekend), deposit: Number(r.deposit), weekendSame: Number(r.rate_weekday) === Number(r.rate_weekend) }
+              : t;
+          }),
+        );
+      });
+  }, []);
   const [tier, setTier] = useState<Tier>("premium");
   const [date, setDate] = useState<Date | null>(null);
   const [startTime, setStartTime] = useState<string | null>(null);
@@ -119,7 +137,7 @@ export function VanRentalModal({
   const [loadingSlots, setLoadingSlots] = useState(false);
 
   const dates = useMemo(() => nextDays(14), []);
-  const tierInfo = TIERS.find((t) => t.id === tier)!;
+  const tierInfo = TIERS_LIVE.find((t) => t.id === tier)!;
 
   const isWeekend = date ? isWeekendOrHoliday(date) : false;
   const rate = isWeekend ? tierInfo.rateWeekend : tierInfo.rateWeekday;
@@ -358,7 +376,7 @@ export function VanRentalModal({
                 <div className="space-y-3">
                   <p className="text-sm text-muted-foreground">Escolha o tipo de carrinha</p>
                   <div className="grid grid-cols-1 gap-2">
-                    {TIERS.map((t) => {
+                    {TIERS_LIVE.map((t) => {
                       const selected = tier === t.id;
                       return (
                         <button

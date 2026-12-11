@@ -362,6 +362,24 @@ export function isWeekendOrHoliday(dateISO: string): boolean {
   return PT_HOLIDAYS_MMDD.has(mmdd);
 }
 
+async function loadVanRate(tier: VanTier) {
+  const info = TIER_INFO[tier];
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data } = await supabase
+      .from("van_rates")
+      .select("rate_weekday, rate_weekend, deposit")
+      .eq("tier", tier)
+      .maybeSingle();
+    if (data) {
+      return { rateWeekday: Number(data.rate_weekday), rateWeekend: Number(data.rate_weekend), deposit: Number(data.deposit) };
+    }
+  } catch (e) {
+    console.error("van rate lookup failed", e);
+  }
+  return { rateWeekday: info.rateWeekday, rateWeekend: info.rateWeekend, deposit: info.deposit };
+}
+
 export type ExtraKm = "none" | "200" | "300";
 
 export function vanPrice(
@@ -458,8 +476,11 @@ export async function createVanBooking(d: VanBookingInput): Promise<VanBookingRe
   if (!freeUnit) return { ok: false, error: "slot_taken" };
 
   const info = TIER_INFO[d.tier];
-  const price = vanPrice(d.tier, d.hours, d.dateISO, d.extraKm);
-  const deposit = info.deposit;
+  const live = await loadVanRate(d.tier);
+  const liveRate = isWeekendOrHoliday(d.dateISO) ? live.rateWeekend : live.rateWeekday;
+  const kmFee = d.extraKm === "300" ? 30 : d.extraKm === "200" ? 10 : 0;
+  const price = Math.round((d.hours * liveRate + kmFee) * 100) / 100;
+  const deposit = live.deposit;
   const kmLabel =
     d.extraKm === "300" ? "Sim, acima de 300 km (+30€)"
     : d.extraKm === "200" ? "Sim, acima de 200 km (+10€)"

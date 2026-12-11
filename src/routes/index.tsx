@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   Phone,
@@ -21,6 +21,7 @@ import {
   FileCheck,
   Menu,
   X,
+  User,
 } from "lucide-react";
 
 import { BookingModal } from "@/components/BookingModal";
@@ -182,6 +183,14 @@ function Index() {
             >
               <WhatsAppIcon className="h-5 w-5" />
             </a>
+
+            <Link
+              to="/conta"
+              aria-label="Área de cliente"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm text-foreground hover:bg-surface/60 transition-colors"
+            >
+              <User className="h-4 w-4" /><span className="hidden xl:inline">Área cliente</span>
+            </Link>
 
             {/* Primary CTA */}
             <button

@@ -1,3 +1,4 @@
+import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,7 +18,7 @@ import {
   Wrench,
 } from "lucide-react";
 
-const SERVICES = [
+const DEFAULT_SERVICES = [
   "Manutenção e Revisões",
   "Travões",
   "Distribuição",
@@ -39,7 +40,7 @@ const SERVICE_ICONS: Record<string, React.ElementType<{ className?: string }>> =
   Outro: Settings,
 };
 
-const SERVICE_PRICING: Record<string, { price: string; note?: string }> = {
+const DEFAULT_SERVICE_PRICING: Record<string, { price: string; note?: string }> = {
   "Manutenção e Revisões": {
     price: "desde 189,90 €",
     note: "Óleo motor, filtro de óleo, filtro de ar + check-up oferta",
@@ -129,8 +130,26 @@ export function BookingModal({
   initialService?: string | null;
 }) {
   const [step, setStep] = useState(1);
+  const [SERVICES, setServices] = useState<string[]>(DEFAULT_SERVICES);
+  const [SERVICE_PRICING, setPricing] = useState<Record<string, { price: string; note?: string }>>(DEFAULT_SERVICE_PRICING);
+  useEffect(() => {
+    supabase
+      .from("service_packages")
+      .select("name, price_label, note")
+      .eq("active", true)
+      .order("sort_order")
+      .then(({ data }) => {
+        if (!data || data.length === 0) return;
+        setServices(data.map((r) => r.name));
+        const map: Record<string, { price: string; note?: string }> = {};
+        for (const r of data) {
+          if (r.price_label) map[r.name] = r.note ? { price: r.price_label, note: r.note } : { price: r.price_label };
+        }
+        setPricing(map);
+      });
+  }, []);
   const [selectedServices, setSelectedServices] = useState<string[]>(
-    initialService ? [initialService] : [SERVICES[0]]
+    initialService ? [initialService] : [DEFAULT_SERVICES[0] ?? ""]
   );
   const [date, setDate] = useState<Date | null>(null);
   const [time, setTime] = useState<string | null>(null);
@@ -162,7 +181,7 @@ export function BookingModal({
   useEffect(() => {
     if (open) {
       setStep(1);
-      setSelectedServices(initialService ? [initialService] : [SERVICES[0]]);
+      setSelectedServices(initialService ? [initialService] : [DEFAULT_SERVICES[0] ?? ""]);
       setDate(null);
       setTime(null);
       setDone(null);

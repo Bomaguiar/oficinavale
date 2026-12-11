@@ -1,0 +1,240 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useSignOut } from "@/lib/use-sign-out";
+
+export const Route = createFileRoute("/_authenticated/admin")({
+  head: () => ({
+    meta: [
+      { title: "Administração — Oficina Vale" },
+      { name: "description", content: "Gestão de pacotes, preços e clientes da Oficina Vale." },
+      { property: "og:title", content: "Administração — Oficina Vale" },
+      { property: "og:description", content: "Área de administração." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: AdminPage,
+});
+
+const field = "h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground w-full";
+const btn = "h-10 px-4 rounded-md bg-brand text-brand-foreground text-sm font-semibold disabled:opacity-60";
+
+function AdminPage() {
+  const { user } = Route.useRouteContext();
+  const signOut = useSignOut();
+  const [tab, setTab] = useState<"pacotes" | "carrinhas" | "clientes">("pacotes");
+  const role = useQuery({
+    queryKey: ["is-admin", user.id],
+    queryFn: async () => (await supabase.rpc("has_role", { _user_id: user.id, _role: "admin" })).data === true,
+  });
+
+  if (role.isLoading) return <div className="min-h-dvh bg-background p-10 text-muted-foreground">A carregar…</div>;
+  if (!role.data)
+    return (
+      <div className="min-h-dvh bg-background flex items-center justify-center p-6 text-center">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Sem acesso</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Esta conta não é de administrador.</p>
+          <Link to="/conta" className="mt-4 inline-block text-brand">Ir para a minha conta</Link>
+        </div>
+      </div>
+    );
+
+  return (
+    <div className="min-h-dvh bg-background px-4 py-8">
+      <div className="mx-auto max-w-5xl">
+        <div className="flex items-center justify-between gap-3">
+          <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">← Site</Link>
+          <button onClick={signOut} className="text-sm text-muted-foreground hover:text-foreground">Sair</button>
+        </div>
+        <h1 className="mt-4 text-3xl font-bold text-foreground">Administração</h1>
+        <div className="mt-6 flex gap-1 border-b border-border">
+          {(["pacotes", "carrinhas", "clientes"] as const).map((t) => (
+            <button key={t} onClick={() => setTab(t)} className={`px-4 py-2 text-sm font-medium capitalize border-b-2 -mb-px ${tab === t ? "border-brand text-foreground" : "border-transparent text-muted-foreground"}`}>
+              {t === "pacotes" ? "Pacotes" : t === "carrinhas" ? "Carrinhas" : "Clientes"}
+            </button>
+          ))}
+        </div>
+        <div className="mt-6">
+          {tab === "pacotes" && <Packages />}
+          {tab === "carrinhas" && <VanRates />}
+          {tab === "clientes" && <Customers />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type Pkg = { id: string; name: string; price_label: string; note: string | null; sort_order: number; active: boolean };
+
+function Packages() {
+  const qc = useQueryClient();
+  const list = useQuery({
+    queryKey: ["admin-packages"],
+    queryFn: async () => (await supabase.from("service_packages").select("id,name,price_label,note,sort_order,active").order("sort_order")).data ?? [],
+  });
+  const save = useMutation({
+    mutationFn: async (p: Pkg) => {
+      const { error } = await supabase.from("service_packages").update({ name: p.name, price_label: p.price_label, note: p.note || null, sort_order: p.sort_order, active: p.active }).eq("id", p.id);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-packages"] }),
+  });
+  const del = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("service_packages").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-packages"] }),
+  });
+  const add = useMutation({
+    mutationFn: async () => {
+      const max = Math.max(0, ...(list.data ?? []).map((p) => p.sort_order));
+      const { error } = await supabase.from("service_packages").insert({ name: "Novo serviço", price_label: "", sort_order: max + 1 });
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-packages"] }),
+  });
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">Estes serviços e preços aparecem em "Marcar Serviço". Escreva o preço como quer que apareça, ex.: "desde 189,90 €" (IVA incluído).</p>
+      {list.data?.map((p) => <PackageRow key={p.id} pkg={p} onSave={(x) => save.mutate(x)} onDelete={() => { if (confirm(`Apagar "${p.name}"?`)) del.mutate(p.id); }} />)}
+      <button onClick={() => add.mutate()} className={btn}>+ Adicionar serviço</button>
+    </div>
+  );
+}
+
+function PackageRow({ pkg, onSave, onDelete }: { pkg: Pkg; onSave: (p: Pkg) => void; onDelete: () => void }) {
+  const [p, setP] = useState(pkg);
+  const dirty = JSON.stringify(p) !== JSON.stringify(pkg);
+  return (
+    <div className="rounded-lg border border-border p-3 grid gap-2 sm:grid-cols-[2fr_1.3fr_2fr_70px_auto] items-center">
+      <input aria-label="Nome" className={field} value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} />
+      <input aria-label="Preço" placeholder="Preço" className={field} value={p.price_label} onChange={(e) => setP({ ...p, price_label: e.target.value })} />
+      <input aria-label="Nota" placeholder="Nota (opcional)" className={field} value={p.note ?? ""} onChange={(e) => setP({ ...p, note: e.target.value })} />
+      <input aria-label="Ordem" type="number" className={field} value={p.sort_order} onChange={(e) => setP({ ...p, sort_order: Number(e.target.value) })} />
+      <div className="flex items-center gap-2">
+        <label className="flex items-center gap-1 text-xs text-muted-foreground"><input type="checkbox" checked={p.active} onChange={(e) => setP({ ...p, active: e.target.checked })} />Visível</label>
+        <button disabled={!dirty} onClick={() => onSave(p)} className={btn}>Guardar</button>
+        <button onClick={onDelete} className="text-xs text-muted-foreground hover:text-foreground">Apagar</button>
+      </div>
+    </div>
+  );
+}
+
+function VanRates() {
+  const qc = useQueryClient();
+  const list = useQuery({
+    queryKey: ["admin-van-rates"],
+    queryFn: async () => (await supabase.from("van_rates").select("tier,rate_weekday,rate_weekend,deposit").order("tier", { ascending: false })).data ?? [],
+  });
+  const save = useMutation({
+    mutationFn: async (r: { tier: string; rate_weekday: number; rate_weekend: number; deposit: number }) => {
+      const { error } = await supabase.from("van_rates").update({ rate_weekday: r.rate_weekday, rate_weekend: r.rate_weekend, deposit: r.deposit, updated_at: new Date().toISOString() }).eq("tier", r.tier);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-van-rates"] }),
+  });
+  return (
+    <div className="space-y-3">
+      {list.data?.map((r) => <VanRow key={r.tier} r={{ ...r, rate_weekday: Number(r.rate_weekday), rate_weekend: Number(r.rate_weekend), deposit: Number(r.deposit) }} onSave={(x) => save.mutate(x)} />)}
+      {save.isSuccess && <p className="text-sm text-brand">Guardado.</p>}
+    </div>
+  );
+}
+
+function VanRow({ r, onSave }: { r: { tier: string; rate_weekday: number; rate_weekend: number; deposit: number }; onSave: (x: typeof r) => void }) {
+  const [v, setV] = useState(r);
+  return (
+    <div className="rounded-lg border border-border p-4">
+      <div className="font-semibold text-foreground">{r.tier === "premium" ? "Premium" : "Económica"}</div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-4 items-end">
+        <label className="text-xs text-muted-foreground">€/h dias úteis<input type="number" step="0.5" className={field} value={v.rate_weekday} onChange={(e) => setV({ ...v, rate_weekday: Number(e.target.value) })} /></label>
+        <label className="text-xs text-muted-foreground">€/h fim de semana/feriado<input type="number" step="0.5" className={field} value={v.rate_weekend} onChange={(e) => setV({ ...v, rate_weekend: Number(e.target.value) })} /></label>
+        <label className="text-xs text-muted-foreground">Caução €<input type="number" className={field} value={v.deposit} onChange={(e) => setV({ ...v, deposit: Number(e.target.value) })} /></label>
+        <button onClick={() => onSave(v)} className={btn}>Guardar</button>
+      </div>
+    </div>
+  );
+}
+
+function Customers() {
+  const [selected, setSelected] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const list = useQuery({
+    queryKey: ["admin-customers"],
+    queryFn: async () => (await supabase.from("profiles").select("id,full_name,email,phone,created_at").order("created_at", { ascending: false })).data ?? [],
+  });
+  const filtered = (list.data ?? []).filter((c) => `${c.full_name ?? ""} ${c.email ?? ""} ${c.phone ?? ""}`.toLowerCase().includes(q.toLowerCase()));
+  const current = list.data?.find((c) => c.id === selected);
+  return (
+    <div className="grid gap-6 md:grid-cols-[280px_minmax(0,1fr)]">
+      <div className="space-y-2">
+        <input placeholder="Procurar cliente" className={field} value={q} onChange={(e) => setQ(e.target.value)} />
+        <p className="text-xs text-muted-foreground">{list.data?.length ?? 0} clientes</p>
+        {filtered.map((c) => (
+          <button key={c.id} onClick={() => setSelected(c.id)} className={`w-full text-left rounded-md border px-3 py-2 ${selected === c.id ? "border-brand bg-brand/10" : "border-border"}`}>
+            <div className="text-sm font-medium text-foreground truncate">{c.full_name || "(sem nome)"}</div>
+            <div className="text-xs text-muted-foreground truncate">{c.email}{c.phone ? ` · ${c.phone}` : ""}</div>
+          </button>
+        ))}
+      </div>
+      <div>{current ? <CustomerRecords id={current.id} name={current.full_name || current.email || ""} /> : <p className="text-sm text-muted-foreground">Escolha um cliente para ver e registar serviços.</p>}</div>
+    </div>
+  );
+}
+
+function CustomerRecords({ id, name }: { id: string; name: string }) {
+  const qc = useQueryClient();
+  const empty = { car: "", plate: "", service: "", service_date: new Date().toISOString().slice(0, 10), price: "", notes: "" };
+  const [f, setF] = useState(empty);
+  const records = useQuery({
+    queryKey: ["records", id],
+    queryFn: async () => (await supabase.from("service_records").select("*").eq("customer_id", id).order("service_date", { ascending: false })).data ?? [],
+  });
+  const add = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.from("service_records").insert({
+        customer_id: id, car: f.car, plate: f.plate || null, service: f.service, service_date: f.service_date,
+        price: f.price ? Number(f.price.replace(",", ".")) : null, notes: f.notes || null,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => { setF(empty); qc.invalidateQueries({ queryKey: ["records", id] }); },
+  });
+  const del = useMutation({
+    mutationFn: async (rid: string) => { const { error } = await supabase.from("service_records").delete().eq("id", rid); if (error) throw error; },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["records", id] }),
+  });
+  return (
+    <div>
+      <h2 className="text-xl font-semibold text-foreground">{name}</h2>
+      <form onSubmit={(e) => { e.preventDefault(); add.mutate(); }} className="mt-4 rounded-lg border border-border p-4 grid gap-2 sm:grid-cols-2">
+        <input required placeholder="Carro (ex.: Renault Clio)" className={field} value={f.car} onChange={(e) => setF({ ...f, car: e.target.value })} />
+        <input placeholder="Matrícula" className={field} value={f.plate} onChange={(e) => setF({ ...f, plate: e.target.value })} />
+        <input required placeholder="Serviço feito" className={field} value={f.service} onChange={(e) => setF({ ...f, service: e.target.value })} />
+        <input type="date" required className={field} value={f.service_date} onChange={(e) => setF({ ...f, service_date: e.target.value })} />
+        <input placeholder="Preço €" inputMode="decimal" className={field} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />
+        <input placeholder="Notas" className={field} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
+        <button disabled={add.isPending} className={`${btn} sm:col-span-2`}>Registar serviço</button>
+      </form>
+      <div className="mt-4 space-y-2">
+        {records.data?.length === 0 && <p className="text-sm text-muted-foreground">Sem serviços registados.</p>}
+        {records.data?.map((r) => (
+          <div key={r.id} className="rounded-md border border-border p-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-foreground">{r.service}</div>
+              <div className="text-xs text-muted-foreground">{new Date(r.service_date).toLocaleDateString("pt-PT")} · {r.car}{r.plate ? ` · ${r.plate}` : ""}{r.price != null ? ` · ${Number(r.price).toFixed(2)} €` : ""}</div>
+              {r.notes && <div className="text-xs text-muted-foreground mt-1">{r.notes}</div>}
+            </div>
+            <button onClick={() => { if (confirm("Apagar este registo?")) del.mutate(r.id); }} className="text-xs text-muted-foreground hover:text-foreground">Apagar</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
