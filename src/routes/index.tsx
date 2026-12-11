@@ -21,13 +21,15 @@ import {
   FileCheck,
   Menu,
   X,
-  User,
+  UserRound,
+  CircleUserRound,
 } from "lucide-react";
 
 import { BookingModal } from "@/components/BookingModal";
 import { VanRentalModal } from "@/components/VanRentalModal";
 import { ChatWidget } from "@/components/ChatWidget";
 import { AnimatedLogo } from "@/components/AnimatedLogo";
+import { useAuthUser } from "@/lib/use-auth-user";
 import { PHONE, PHONE_DISPLAY, whatsappLink } from "@/lib/whatsapp";
 
 import googleBadge from "@/assets/google-badge.png";
@@ -104,6 +106,7 @@ function Index() {
   const [preselected, setPreselected] = useState<string | null>(null);
   const [vanOpen, setVanOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const { user, ready, name } = useAuthUser();
 
   const openBooking = (service?: string) => {
     setPreselected(service ?? null);
@@ -184,13 +187,35 @@ function Index() {
               <WhatsAppIcon className="h-5 w-5" />
             </a>
 
-            <Link
-              to="/conta"
-              aria-label="Área de cliente"
-              className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm text-foreground hover:bg-surface/60 transition-colors"
-            >
-              <User className="h-4 w-4" /><span className="hidden xl:inline">Área cliente</span>
-            </Link>
+            {ready && user ? (
+              <Link
+                to="/conta"
+                aria-label="A minha conta"
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-brand/35 bg-brand/12 px-2 text-sm font-medium text-foreground hover:bg-brand/20 transition-colors"
+              >
+                <span className="relative inline-flex">
+                  <CircleUserRound className="h-5 w-5 text-brand" />
+                  <span
+                    aria-hidden
+                    className="absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-500 ring-2 ring-background"
+                  />
+                </span>
+                <span className="hidden xl:inline">{name ?? "A minha conta"}</span>
+              </Link>
+            ) : ready ? (
+              <Link
+                to="/auth"
+                aria-label="Entrar ou criar conta"
+                className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-surface/60 hover:text-foreground transition-colors"
+              >
+                <UserRound className="h-4 w-4" />
+                <span className="hidden xl:inline">Entrar</span>
+              </Link>
+            ) : (
+              <span className="inline-flex h-9 w-9 items-center justify-center" aria-hidden>
+                <span className="h-4 w-4 animate-pulse rounded-full bg-surface" />
+              </span>
+            )}
 
             {/* Primary CTA */}
             <button
