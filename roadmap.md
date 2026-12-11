@@ -1,3 +1,3 @@
 # Roadmap
 
-- [ ] Grant admin role to the email the user provides (waiting on answer)
+- [ ] Grant admin role to Pedro@voomox.com (waiting for this email to register an account)
