@@ -6,6 +6,7 @@ import { useSignOut } from "@/lib/use-sign-out";
 import { useServerFn } from "@tanstack/react-start";
 import { formatCents } from "@/lib/payment-amounts";
 import { adminCreateUser, adminDeleteUser } from "@/lib/admin-users.functions";
+import { invoiceDescription, invoiceTotalCents, suggestedInvoiceAmount, type InvoiceLine } from "@/lib/invoice-lines";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -108,7 +109,15 @@ function Payments() {
 
 function CustomerInvoices({ id }: { id: string }) {
   const qc = useQueryClient();
-  const [f, setF] = useState({ description: "", amount: "" });
+  const [description, setDescription] = useState("");
+  const emptyLine = (): InvoiceLine => ({ packageId: "", sku: "", name: "", amount: "" });
+  const [lines, setLines] = useState<InvoiceLine[]>([emptyLine()]);
+  const pkgs = useQuery({
+    queryKey: ["admin-packages"],
+    queryFn: async () => (await supabase.from("service_packages").select("id,sku,name,price_label,note,sort_order,active").order("sort_order")).data ?? [],
+  });
+  const total = invoiceTotalCents(lines);
+  const updateLine = (index: number, patch: Partial<InvoiceLine>) => setLines((current) => current.map((line, i) => i === index ? { ...line, ...patch } : line));
   const list = useQuery({
     queryKey: ["admin-invoices", id],
     queryFn: async () => (await supabase.from("payments").select("id,kind,description,amount_cents,status,environment,created_at").eq("user_id", id).order("created_at", { ascending: false })).data ?? [],
@@ -116,12 +125,12 @@ function CustomerInvoices({ id }: { id: string }) {
   const refresh = () => { qc.invalidateQueries({ queryKey: ["admin-invoices", id] }); qc.invalidateQueries({ queryKey: ["admin-payments"] }); };
   const add = useMutation({
     mutationFn: async () => {
-      const cents = Math.round(Number(f.amount.replace(",", ".")) * 100);
-      if (!Number.isFinite(cents) || cents < 50) throw new Error("Indique um valor de pelo menos 0,50 €.");
-      const { error } = await supabase.from("payments").insert({ user_id: id, kind: "invoice", description: f.description.trim(), amount_cents: cents });
+      const cents = invoiceTotalCents(lines);
+      if (cents == null || cents < 50) throw new Error("Escolha os serviços e indique preços válidos, com um total de pelo menos 0,50 €.");
+      const { error } = await supabase.from("payments").insert({ user_id: id, kind: "invoice", description: invoiceDescription(description, lines), amount_cents: cents });
       if (error) throw new Error("Não foi possível criar a fatura.");
     },
-    onSuccess: () => { setF({ description: "", amount: "" }); refresh(); },
+    onSuccess: () => { setDescription(""); setLines([emptyLine()]); refresh(); qc.invalidateQueries({ queryKey: ["payments", id] }); },
   });
   const del = useMutation({
     mutationFn: async (pid: string) => { const { error } = await supabase.from("payments").delete().eq("id", pid); if (error) throw error; },
@@ -130,10 +139,34 @@ function CustomerInvoices({ id }: { id: string }) {
   return (
     <div className="mt-8">
       <h3 className="text-lg font-semibold text-foreground">Faturas para pagar online</h3>
-      <form onSubmit={(e) => { e.preventDefault(); add.mutate(); }} className="mt-3 rounded-lg border border-border p-4 grid gap-2 sm:grid-cols-[2fr_1fr_auto]">
-        <input required aria-label="Descrição da fatura" placeholder="Descrição (ex.: Revisão Clio 12-AB-34)" className={field} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
-        <input required aria-label="Valor da fatura" placeholder="Valor € (IVA incl.)" inputMode="decimal" className={field} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
-        <button disabled={add.isPending} className={btn}>Criar fatura</button>
+      <form onSubmit={(e) => { e.preventDefault(); add.mutate(); }} className="mt-3 rounded-lg border border-border p-4 space-y-3">
+        <input aria-label="Descrição da fatura" placeholder="Descrição opcional (ex.: Renault Clio 12-AB-34)" className={field} value={description} onChange={(e) => setDescription(e.target.value)} />
+        {lines.map((line, index) => (
+          <div key={index} className="rounded-md border border-border p-3 space-y-2">
+            <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px_auto]">
+              <label className="min-w-0 text-xs text-muted-foreground">Serviço {index + 1}
+                <select aria-label={`Serviço da fatura ${index + 1}`} className={field} value={line.packageId} onChange={(e) => {
+                  const pkg = pkgs.data?.find((p) => p.id === e.target.value);
+                  updateLine(index, pkg ? { packageId: pkg.id, sku: pkg.sku ?? "", name: pkg.name, amount: suggestedInvoiceAmount(pkg.price_label) } : emptyLine());
+                }}>
+                  <option value="">Outro serviço / valor manual</option>
+                  {pkgs.data?.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.sku ? `${p.sku} — ` : ""}{p.name} · {p.price_label}</option>)}
+                </select>
+              </label>
+              <label className="text-xs text-muted-foreground">Preço € (IVA incl.)
+                <input required aria-label={`Preço do serviço ${index + 1}`} inputMode="decimal" className={field} value={line.amount} onChange={(e) => updateLine(index, { amount: e.target.value })} />
+              </label>
+              <button type="button" aria-label={`Remover serviço ${index + 1}`} disabled={lines.length === 1 || add.isPending} onClick={() => setLines((current) => current.filter((_, i) => i !== index))} className="self-end h-10 px-2 text-xs text-muted-foreground disabled:opacity-40">Remover</button>
+            </div>
+            {!line.packageId && <input required aria-label={`Nome do serviço ${index + 1}`} placeholder="Descrição do serviço" className={field} value={line.name} onChange={(e) => updateLine(index, { name: e.target.value })} />}
+          </div>
+        ))}
+        <button type="button" onClick={() => setLines((current) => [...current, emptyLine()])} disabled={add.isPending} className="text-sm font-semibold text-brand">+ Adicionar serviço</button>
+        <p className="text-xs text-muted-foreground">Os preços incluem IVA. Confirme os valores «desde» e ajuste o preço de cada serviço antes de criar a fatura.</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+          <p className="font-semibold text-foreground" aria-live="polite">Total (IVA incluído): {total == null ? "—" : formatCents(total)}</p>
+          <button disabled={add.isPending || total == null || total < 50} className={btn}>{add.isPending ? "A criar…" : "Criar fatura"}</button>
+        </div>
       </form>
       {add.isError && <p className="mt-2 text-sm text-destructive">{add.error.message}</p>}
       <p className="mt-2 text-xs text-muted-foreground">O cliente vê a fatura na Área cliente e paga com cartão ou MB WAY.</p>
@@ -141,7 +174,7 @@ function CustomerInvoices({ id }: { id: string }) {
         {list.data?.map((p) => (
           <div key={p.id} className="rounded-md border border-border p-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center">
             <div className="min-w-0">
-              <div className="text-sm font-medium text-foreground">{p.description}</div>
+              <div className="whitespace-pre-line text-sm font-medium text-foreground">{p.description}</div>
               <div className="text-xs text-muted-foreground">{KIND_LABEL[p.kind] ?? p.kind} · {formatCents(p.amount_cents)} · {new Date(p.created_at).toLocaleDateString("pt-PT")}</div>
             </div>
             <div className="flex items-center gap-3">
@@ -308,8 +341,8 @@ function Customers() {
       <div>
         {current ? (
           <>
-            <CustomerRecords id={current.id} name={current.full_name || current.email || ""} />
-            <CustomerInvoices id={current.id} />
+            <CustomerRecords key={`records-${current.id}`} id={current.id} name={current.full_name || current.email || ""} />
+            <CustomerInvoices key={`invoices-${current.id}`} id={current.id} />
             {current.id !== user.id && (
               <div className="mt-8 border-t border-border pt-4">
                 {remove.isError && <p className="mb-2 text-sm text-destructive">{remove.error.message}</p>}
@@ -361,9 +394,9 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
       <form onSubmit={(e) => { e.preventDefault(); add.mutate(); }} className="mt-4 rounded-lg border border-border p-4 grid gap-2 sm:grid-cols-2">
         <input required placeholder="Carro (ex.: Renault Clio)" className={field} value={f.car} onChange={(e) => setF({ ...f, car: e.target.value })} />
         <input placeholder="Matrícula" className={field} value={f.plate} onChange={(e) => setF({ ...f, plate: e.target.value })} />
-        <select required aria-label="Serviço feito" className={field} value={f.sku} onChange={(e) => { const k = pkgs.data?.find((x) => x.sku === e.target.value); setF({ ...f, sku: e.target.value, service: k?.name ?? "" }); }}>
+        <select required aria-label="Serviço feito" className={field} value={f.sku} onChange={(e) => { const k = pkgs.data?.find((x) => x.sku === e.target.value); setF({ ...f, sku: e.target.value, service: k?.name ?? "", price: suggestedInvoiceAmount(k?.price_label ?? "") }); }}>
           <option value="">Escolha o serviço…</option>
-          {pkgs.data?.filter((x) => x.sku).map((x) => <option key={x.id} value={x.sku!}>{x.sku} — {x.name}</option>)}
+          {pkgs.data?.filter((x) => x.sku).map((x) => <option key={x.id} value={x.sku!}>{x.sku} — {x.name} · {x.price_label}</option>)}
         </select>
         <input type="date" required className={field} value={f.service_date} onChange={(e) => setF({ ...f, service_date: e.target.value })} />
         <input placeholder="Preço €" inputMode="decimal" className={field} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />

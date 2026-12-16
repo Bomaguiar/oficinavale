@@ -5,3 +5,4 @@
 - Payment amounts are computed on the server (payments.server.ts) from Cloud prices, never taken from the browser; pure amount rules live in payment-amounts.ts with tests in src/test. Why: customers must not be able to change what they pay.
 - A row in `payments` becomes paid only via settleSession (webhook or return-page confirmation against the provider); no client/admin update policy. Why: paid status must reflect real money.
 - Checkout sessions use price_data in EUR with payment_method_types card + mb_way and adaptive_pricing off. Why: MB WAY is hidden unless the session is charged in EUR.
+- Admin invoice line calculations live in invoice-lines.ts; save SKU/name/price snapshots in the payment description and the summed cents in amount_cents. Why: multi-service invoices retain their original details after package edits; only admins may confirm invoice prices.

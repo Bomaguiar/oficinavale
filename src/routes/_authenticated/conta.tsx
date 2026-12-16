@@ -80,7 +80,7 @@ function ContaPage() {
               {payments.data?.map((p) => (
                 <div key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-surface/40 p-4">
                   <div className="min-w-0">
-                    <div className="font-semibold text-foreground">{p.description}</div>
+                    <div className="whitespace-pre-line font-semibold text-foreground">{p.description}</div>
                     <div className="text-sm text-muted-foreground">
                       {formatCents(p.amount_cents)} · {p.status === "paid" ? `Pago em ${new Date(p.paid_at ?? p.created_at).toLocaleDateString("pt-PT")}` : "Por pagar"}
                     </div>
