@@ -22,6 +22,13 @@
       "when": 1797420688022,
       "tag": "0002_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797423206724,
+      "tag": "0003_customer_vehicles",
+      "breakpoints": true
     }
   ]
 }

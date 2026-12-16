@@ -6,3 +6,4 @@
 - A row in `payments` becomes paid only via settleSession (webhook or return-page confirmation against the provider); no client/admin update policy. Why: paid status must reflect real money.
 - Checkout sessions use price_data in EUR with payment_method_types card + mb_way and adaptive_pricing off. Why: MB WAY is hidden unless the session is charged in EUR.
 - Admin invoice line calculations live in invoice-lines.ts; save SKU/name/price snapshots in the payment description and the summed cents in amount_cents. Why: multi-service invoices retain their original details after package edits; only admins may confirm invoice prices.
+- Customer vehicles live in customer_vehicles, scoped by customer_id with owner/admin RLS; CustomerVehicles shares management and queries across account/admin pages. Service records and invoices retain car snapshots. Why: reusable cars stay private and later car edits never rewrite history.

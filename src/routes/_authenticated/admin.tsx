@@ -7,6 +7,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { formatCents } from "@/lib/payment-amounts";
 import { adminCreateUser, adminDeleteUser } from "@/lib/admin-users.functions";
 import { invoiceDescription, invoiceTotalCents, suggestedInvoiceAmount, type InvoiceLine } from "@/lib/invoice-lines";
+import { CustomerVehicles, useCustomerVehicles } from "@/components/CustomerVehicles";
+import { normalizeVehicle } from "@/lib/customer-vehicles";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -110,6 +112,8 @@ function Payments() {
 function CustomerInvoices({ id }: { id: string }) {
   const qc = useQueryClient();
   const [description, setDescription] = useState("");
+  const [vehicleId, setVehicleId] = useState("");
+  const cars = useCustomerVehicles(id);
   const emptyLine = (): InvoiceLine => ({ packageId: "", sku: "", name: "", amount: "" });
   const [lines, setLines] = useState<InvoiceLine[]>([emptyLine()]);
   const pkgs = useQuery({
@@ -127,7 +131,9 @@ function CustomerInvoices({ id }: { id: string }) {
     mutationFn: async () => {
       const cents = invoiceTotalCents(lines);
       if (cents == null || cents < 50) throw new Error("Escolha os serviços e indique preços válidos, com um total de pelo menos 0,50 €.");
-      const { error } = await supabase.from("payments").insert({ user_id: id, kind: "invoice", description: invoiceDescription(description, lines), amount_cents: cents });
+      const car = cars.data?.find((c) => c.id === vehicleId);
+      const title = [description, car ? `${car.name}${car.plate ? ` · ${car.plate}` : ""}` : ""].filter(Boolean).join(" — ");
+      const { error } = await supabase.from("payments").insert({ user_id: id, kind: "invoice", description: invoiceDescription(title, lines), amount_cents: cents });
       if (error) throw new Error("Não foi possível criar a fatura.");
     },
     onSuccess: () => { setDescription(""); setLines([emptyLine()]); refresh(); qc.invalidateQueries({ queryKey: ["payments", id] }); },
@@ -141,6 +147,10 @@ function CustomerInvoices({ id }: { id: string }) {
       <h3 className="text-lg font-semibold text-foreground">Faturas para pagar online</h3>
       <form onSubmit={(e) => { e.preventDefault(); add.mutate(); }} className="mt-3 rounded-lg border border-border p-4 space-y-3">
         <input aria-label="Descrição da fatura" placeholder="Descrição opcional (ex.: Renault Clio 12-AB-34)" className={field} value={description} onChange={(e) => setDescription(e.target.value)} />
+        <select aria-label="Carro da fatura" className={field} value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
+          <option value="">Sem carro / escolher carro guardado (opcional)</option>
+          {cars.data?.map((car) => <option key={car.id} value={car.id}>{car.name}{car.plate ? ` · ${car.plate}` : ""}</option>)}
+        </select>
         {lines.map((line, index) => (
           <div key={index} className="rounded-md border border-border p-3 space-y-2">
             <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px_auto]">
@@ -341,6 +351,7 @@ function Customers() {
       <div>
         {current ? (
           <>
+            <CustomerVehicles key={`cars-${current.id}`} customerId={current.id} />
             <CustomerRecords key={`records-${current.id}`} id={current.id} name={current.full_name || current.email || ""} />
             <CustomerInvoices key={`invoices-${current.id}`} id={current.id} />
             {current.id !== user.id && (
@@ -366,6 +377,8 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
   const qc = useQueryClient();
   const empty = { car: "", plate: "", service: "", sku: "", service_date: new Date().toISOString().slice(0, 10), price: "", notes: "" };
   const [f, setF] = useState(empty);
+  const [vehicleId, setVehicleId] = useState("");
+  const cars = useCustomerVehicles(id);
   const pkgs = useQuery({
     queryKey: ["admin-packages"],
     queryFn: async () => (await supabase.from("service_packages").select("id,sku,name,price_label,note,sort_order,active").order("sort_order")).data ?? [],
@@ -376,13 +389,17 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
   });
   const add = useMutation({
     mutationFn: async () => {
+      const vehicle = normalizeVehicle(f.car, f.plate);
+      const { error: vehicleError } = await supabase.from("customer_vehicles").upsert({ customer_id: id, ...vehicle }, { onConflict: "customer_id,vehicle_key" });
+      if (vehicleError) throw new Error("Não foi possível guardar o carro. O serviço não foi registado.");
+      qc.invalidateQueries({ queryKey: ["customer-vehicles", id] });
       const { error } = await supabase.from("service_records").insert({
-        customer_id: id, car: f.car, plate: f.plate || null, service: f.service, sku: f.sku || null, service_date: f.service_date,
+        customer_id: id, car: vehicle.name, plate: vehicle.plate || null, service: f.service, sku: f.sku || null, service_date: f.service_date,
         price: f.price ? Number(f.price.replace(",", ".")) : null, notes: f.notes || null,
       });
       if (error) throw error;
     },
-    onSuccess: () => { setF(empty); qc.invalidateQueries({ queryKey: ["records", id] }); },
+    onSuccess: () => { setF({ ...empty, car: f.car, plate: f.plate }); qc.invalidateQueries({ queryKey: ["records", id] }); },
   });
   const del = useMutation({
     mutationFn: async (rid: string) => { const { error } = await supabase.from("service_records").delete().eq("id", rid); if (error) throw error; },
@@ -392,8 +409,17 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
     <div>
       <h2 className="text-xl font-semibold text-foreground">{name}</h2>
       <form onSubmit={(e) => { e.preventDefault(); add.mutate(); }} className="mt-4 rounded-lg border border-border p-4 grid gap-2 sm:grid-cols-2">
-        <input required placeholder="Carro (ex.: Renault Clio)" className={field} value={f.car} onChange={(e) => setF({ ...f, car: e.target.value })} />
-        <input placeholder="Matrícula" className={field} value={f.plate} onChange={(e) => setF({ ...f, plate: e.target.value })} />
+        <select aria-label="Carro do serviço" className={`${field} sm:col-span-2`} value={vehicleId} onChange={(e) => {
+          const car = cars.data?.find((c) => c.id === e.target.value);
+          setVehicleId(e.target.value);
+          setF({ ...f, car: car?.name ?? "", plate: car?.plate ?? "" });
+        }}>
+          <option value="">Novo carro / introduzir dados</option>
+          {cars.data?.map((car) => <option key={car.id} value={car.id}>{car.name}{car.plate ? ` · ${car.plate}` : ""}</option>)}
+        </select>
+        <input required placeholder="Carro (ex.: Renault Clio)" className={field} value={f.car} onChange={(e) => { setVehicleId(""); setF({ ...f, car: e.target.value }); }} />
+        <input placeholder="Matrícula" className={field} value={f.plate} onChange={(e) => { setVehicleId(""); setF({ ...f, plate: e.target.value }); }} />
+        <p className="text-xs text-muted-foreground sm:col-span-2">Os dados do carro ficam guardados ao registar o serviço.</p>
         <select required aria-label="Serviço feito" className={field} value={f.sku} onChange={(e) => { const k = pkgs.data?.find((x) => x.sku === e.target.value); setF({ ...f, sku: e.target.value, service: k?.name ?? "", price: suggestedInvoiceAmount(k?.price_label ?? "") }); }}>
           <option value="">Escolha o serviço…</option>
           {pkgs.data?.filter((x) => x.sku).map((x) => <option key={x.id} value={x.sku!}>{x.sku} — {x.name} · {x.price_label}</option>)}
@@ -403,6 +429,7 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
         <input placeholder="Notas" className={field} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
         <button disabled={add.isPending} className={`${btn} sm:col-span-2`}>Registar serviço</button>
       </form>
+      {add.isError && <p role="alert" className="mt-2 text-sm text-destructive">{add.error.message}</p>}
       <div className="mt-4 space-y-2">
         {records.data?.length === 0 && <p className="text-sm text-muted-foreground">Sem serviços registados.</p>}
         {records.data?.map((r) => (

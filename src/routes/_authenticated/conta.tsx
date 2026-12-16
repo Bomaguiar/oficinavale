@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSignOut } from "@/lib/use-sign-out";
 import { InvoicePayButton } from "@/components/PaymentDialog";
 import { formatCents } from "@/lib/payment-amounts";
+import { CustomerVehicles } from "@/components/CustomerVehicles";
 
 export const Route = createFileRoute("/_authenticated/conta")({
   head: () => ({
@@ -72,6 +73,7 @@ function ContaPage() {
         )}
 
         <ProfileForm userId={user.id} initial={profile.data ?? null} />
+        <CustomerVehicles customerId={user.id} title="Os meus carros" />
 
         {(payments.data?.length ?? 0) > 0 && (
           <>

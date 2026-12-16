@@ -14,6 +14,42 @@ export type Database = {
   }
   public: {
     Tables: {
+      customer_vehicles: {
+        Row: {
+          created_at: string
+          customer_id: string
+          id: string
+          name: string
+          plate: string
+          vehicle_key: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_id: string
+          id?: string
+          name: string
+          plate?: string
+          vehicle_key?: never
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string
+          id?: string
+          name?: string
+          plate?: string
+          vehicle_key?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_vehicles_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payments: {
         Row: {
           amount_cents: number
