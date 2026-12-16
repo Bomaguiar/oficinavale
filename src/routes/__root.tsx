@@ -1,3 +1,4 @@
+import { PaymentTestModeBanner } from "@/components/PaymentTestModeBanner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -196,6 +197,7 @@ function RootComponent() {
   }, [router, queryClient]);
   return (
     <QueryClientProvider client={queryClient}>
+      <PaymentTestModeBanner />
       <Outlet />
     </QueryClientProvider>
   );

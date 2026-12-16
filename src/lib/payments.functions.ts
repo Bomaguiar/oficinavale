@@ -1,0 +1,133 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { getStripeErrorMessage, createStripeClient } from "@/lib/stripe.server";
+import { openCheckout, quoteBookingPayment, settleSession } from "@/lib/payments.server";
+
+type CheckoutResult = { clientSecret: string } | { error: string };
+
+const envSchema = z.enum(["sandbox", "live"]);
+const base = {
+  environment: envSchema,
+  origin: z.string().url().max(200),
+  name: z.string().trim().min(2).max(80),
+  phone: z.string().trim().min(6).max(20),
+  email: z.string().trim().email().max(120).optional(),
+};
+const dateISO = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const hhmm = z.string().regex(/^\d{2}:\d{2}$/);
+
+const vanSchema = z.object({
+  ...base,
+  kind: z.enum(["van_deposit", "van_rental"]),
+  tier: z.enum(["premium", "economica"]),
+  dateISO,
+  startTime: hhmm,
+  hours: z.number().int().min(3).max(12),
+  extraKm: z.enum(["none", "200", "300"]),
+});
+const serviceSchema = z.object({
+  ...base,
+  kind: z.literal("service"),
+  services: z.array(z.string().min(1).max(80)).min(1).max(12),
+  dateISO,
+  time: hhmm,
+  car: z.string().trim().min(2).max(80),
+  plate: z.string().trim().min(2).max(15),
+});
+
+type VanInput = {
+  kind: "van_deposit" | "van_rental"; tier: "premium" | "economica"; dateISO: string; startTime: string; hours: number; extraKm: "none" | "200" | "300";
+};
+type ServiceInput = { kind: "service"; services: string[]; dateISO: string; time: string; car: string; plate: string };
+type Common = { environment: "sandbox" | "live"; origin: string; name: string; phone: string; email?: string };
+export type BookingPaymentRequest = Common & (VanInput | ServiceInput);
+/** What the booking screens send; the pay button adds the environment and origin. */
+export type BookingPaymentBody = Omit<Common, "environment" | "origin"> & (VanInput | ServiceInput);
+
+/** Payment right after a booking. The amount is always worked out on the server. */
+export const startBookingPayment = createServerFn({ method: "POST" })
+  .inputValidator((d): BookingPaymentRequest => {
+    const kind = (d as { kind?: unknown } | null)?.kind;
+    const parsed = kind === "service" ? serviceSchema.parse(d) : vanSchema.parse(d);
+    const { email, ...rest } = parsed;
+    return { ...rest, ...(email ? { email } : {}) };
+  })
+  .handler(async ({ data }): Promise<CheckoutResult> => {
+    const quote = await quoteBookingPayment(data);
+    if ("error" in quote) return { error: quote.error };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: row, error } = await supabaseAdmin
+      .from("payments")
+      .insert({
+        kind: data.kind,
+        description: quote.description,
+        amount_cents: quote.amountCents,
+        customer_name: data.name,
+        customer_phone: data.phone,
+        customer_email: data.email ?? null,
+        environment: data.environment,
+      })
+      .select("id")
+      .single();
+    if (error || !row) return { error: "Não foi possível iniciar o pagamento." };
+    try {
+      const clientSecret = await openCheckout({
+        paymentId: row.id, quote, env: data.environment, origin: new URL(data.origin).origin,
+        ...(data.email ? { email: data.email } : {}),
+      });
+      return { clientSecret };
+    } catch (e) {
+      return { error: getStripeErrorMessage(e) };
+    }
+  });
+
+/** A signed-in customer pays an invoice the garage created for them. */
+export const startInvoicePayment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ paymentId: z.string().uuid(), environment: envSchema, origin: z.string().url().max(200) }).parse(d))
+  .handler(async ({ data, context }): Promise<CheckoutResult> => {
+    // Read as the caller: RLS only returns their own rows.
+    const { data: row } = await context.supabase
+      .from("payments")
+      .select("id,user_id,kind,description,amount_cents,status")
+      .eq("id", data.paymentId)
+      .maybeSingle();
+    if (!row || row.user_id !== context.userId || row.kind !== "invoice") return { error: "Fatura não encontrada." };
+    if (row.status === "paid") return { error: "Esta fatura já está paga." };
+    const email = typeof context.claims["email"] === "string" ? context.claims["email"] : undefined;
+    try {
+      const clientSecret = await openCheckout({
+        paymentId: row.id,
+        quote: { amountCents: row.amount_cents, title: "Fatura da oficina", description: row.description, taxCode: "txcd_20030000" },
+        env: data.environment,
+        origin: new URL(data.origin).origin,
+        userId: context.userId,
+        ...(email ? { email } : {}),
+      });
+      return { clientSecret };
+    } catch (e) {
+      return { error: getStripeErrorMessage(e) };
+    }
+  });
+
+type ConfirmResult = { status: "paid" | "pending" | "unknown"; description?: string; amountCents?: number };
+
+/** Return page: asks the provider whether this checkout was paid, and records it. */
+export const confirmPayment = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ sessionId: z.string().regex(/^cs_[A-Za-z0-9_]+$/).max(200), environment: envSchema }).parse(d))
+  .handler(async ({ data }): Promise<ConfirmResult> => {
+    try {
+      const stripe = createStripeClient(data.environment);
+      const session = await stripe.checkout.sessions.retrieve(data.sessionId);
+      const paid = session.status === "complete" && session.payment_status !== "unpaid";
+      if (paid) await settleSession({ id: session.id, payment_status: session.payment_status, metadata: session.metadata }, data.environment);
+      return {
+        status: paid ? "paid" : "pending",
+        ...(session.amount_total != null ? { amountCents: session.amount_total } : {}),
+      };
+    } catch (e) {
+      console.error("confirmPayment failed", getStripeErrorMessage(e));
+      return { status: "unknown" };
+    }
+  });

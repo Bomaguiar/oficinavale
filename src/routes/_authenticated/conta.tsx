@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useSignOut } from "@/lib/use-sign-out";
+import { InvoicePayButton } from "@/components/PaymentDialog";
+import { formatCents } from "@/lib/payment-amounts";
 
 export const Route = createFileRoute("/_authenticated/conta")({
   head: () => ({
@@ -41,6 +43,15 @@ function ContaPage() {
     },
   });
 
+  const payments = useQuery({
+    queryKey: ["payments", user.id],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("payments").select("id,kind,description,amount_cents,status,created_at,paid_at").eq("user_id", user.id).order("created_at", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+  });
+
   return (
     <div className="min-h-dvh bg-background px-4 py-10">
       <div className="mx-auto max-w-3xl">
@@ -61,6 +72,25 @@ function ContaPage() {
         )}
 
         <ProfileForm userId={user.id} initial={profile.data ?? null} />
+
+        {(payments.data?.length ?? 0) > 0 && (
+          <>
+            <h2 className="mt-10 text-xl font-semibold text-foreground">Pagamentos</h2>
+            <div className="mt-4 space-y-3">
+              {payments.data?.map((p) => (
+                <div key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-surface/40 p-4">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-foreground">{p.description}</div>
+                    <div className="text-sm text-muted-foreground">
+                      {formatCents(p.amount_cents)} · {p.status === "paid" ? `Pago em ${new Date(p.paid_at ?? p.created_at).toLocaleDateString("pt-PT")}` : "Por pagar"}
+                    </div>
+                  </div>
+                  {p.status !== "paid" && p.kind === "invoice" && <InvoicePayButton paymentId={p.id} />}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
 
         <h2 className="mt-10 text-xl font-semibold text-foreground">Serviços</h2>
         <div className="mt-4 space-y-3">

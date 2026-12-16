@@ -1,3 +1,4 @@
+import { BookingPayButton } from "@/components/PaymentDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
@@ -355,6 +356,28 @@ export function VanRentalModal({
                   <li>Comprovativo de Morada</li>
                 </ul>
               </div>
+              {done.type === "calendar" && date && startTime && (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">Pode pagar já com cartão ou MB WAY (opcional):</p>
+                  {(["van_deposit", "van_rental"] as const).map((kind) => (
+                    <BookingPayButton
+                      key={kind}
+                      label={kind === "van_deposit" ? `Pagar caução (${done.deposit}€)` : `Pagar aluguer (${done.price}€)`}
+                      request={{
+                        kind,
+                        tier,
+                        dateISO: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
+                        startTime,
+                        hours,
+                        extraKm,
+                        name: form.name,
+                        phone: form.phone,
+                        ...(form.email.trim() ? { email: form.email.trim() } : {}),
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
               <a
                 href={done.type === "calendar" ? done.docsLink : done.link}
                 target="_blank"

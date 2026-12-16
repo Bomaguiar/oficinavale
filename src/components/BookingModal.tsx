@@ -1,3 +1,5 @@
+import { BookingPayButton } from "@/components/PaymentDialog";
+import { fixedTotalCents, formatCents } from "@/lib/payment-amounts";
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
@@ -360,6 +362,29 @@ export function BookingModal({
                   <div className="rounded-lg border border-brand/30 bg-brand/5 px-4 py-3 text-sm">
                     <p className="text-foreground font-medium">A reserva vai ser confirmada pela oficina.</p>
                   </div>
+                  {(() => {
+                    const total = fixedTotalCents(selectedServices.map((s) => SERVICE_PRICING[s]?.price ?? ""));
+                    if (total == null || !date || !time) return null;
+                    return (
+                      <div className="space-y-2">
+                        <p className="text-sm text-muted-foreground">Pode pagar já com cartão ou MB WAY (opcional):</p>
+                        <BookingPayButton
+                          label={`Pagar agora (${formatCents(total)})`}
+                          request={{
+                            kind: "service",
+                            services: selectedServices,
+                            dateISO: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
+                            time,
+                            car: form.car,
+                            plate: form.plate.toUpperCase(),
+                            name: form.name,
+                            phone: form.phone,
+                            ...(form.email.trim() ? { email: form.email.trim() } : {}),
+                          }}
+                        />
+                      </div>
+                    );
+                  })()}
                   <a
                     href={done.link}
                     target="_blank"

@@ -15,6 +15,13 @@
       "when": 1797020503734,
       "tag": "0001_package_sku",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797420688022,
+      "tag": "0002_payments",
+      "breakpoints": true
     }
   ]
 }

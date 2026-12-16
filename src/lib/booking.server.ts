@@ -362,7 +362,7 @@ export function isWeekendOrHoliday(dateISO: string): boolean {
   return PT_HOLIDAYS_MMDD.has(mmdd);
 }
 
-async function loadVanRate(tier: VanTier) {
+export async function loadVanRate(tier: VanTier) {
   const info = TIER_INFO[tier];
   try {
     const { supabase } = await import("@/integrations/supabase/client");

@@ -1,3 +1,3 @@
 # Roadmap
 
-- [ ] MB Way payments (Stripe via Lovable Payments): van rental deposit, full van rental, garage services, admin-issued invoices paid from the customer account. Waiting on: user confirmation to enable payments.
+- [ ] Take real payments: the owner must complete the go-live steps in the Payments tab (claim the account); until then the published site hides the pay buttons.
