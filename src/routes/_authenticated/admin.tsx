@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useSignOut } from "@/lib/use-sign-out";
+import { useServerFn } from "@tanstack/react-start";
+import { adminCreateUser, adminDeleteUser } from "@/lib/admin-users.functions";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -165,17 +167,50 @@ function VanRow({ r, onSave }: { r: { tier: string; rate_weekday: number; rate_w
 }
 
 function Customers() {
+  const { user } = Route.useRouteContext();
+  const qc = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [adding, setAdding] = useState(false);
+  const emptyUser = { full_name: "", email: "", phone: "", password: "" };
+  const [nu, setNu] = useState(emptyUser);
+  const createFn = useServerFn(adminCreateUser);
+  const deleteFn = useServerFn(adminDeleteUser);
   const list = useQuery({
     queryKey: ["admin-customers"],
     queryFn: async () => (await supabase.from("profiles").select("id,full_name,email,phone,created_at").order("created_at", { ascending: false })).data ?? [],
+  });
+  const create = useMutation({
+    mutationFn: async () => {
+      const r = await createFn({ data: nu });
+      if (!r.ok) throw new Error(r.error);
+    },
+    onSuccess: () => { setNu(emptyUser); setAdding(false); qc.invalidateQueries({ queryKey: ["admin-customers"] }); },
+  });
+  const remove = useMutation({
+    mutationFn: async (userId: string) => {
+      const r = await deleteFn({ data: { userId } });
+      if (!r.ok) throw new Error(r.error);
+    },
+    onSuccess: () => { setSelected(null); qc.invalidateQueries({ queryKey: ["admin-customers"] }); },
   });
   const filtered = (list.data ?? []).filter((c) => `${c.full_name ?? ""} ${c.email ?? ""} ${c.phone ?? ""}`.toLowerCase().includes(q.toLowerCase()));
   const current = list.data?.find((c) => c.id === selected);
   return (
     <div className="grid gap-6 md:grid-cols-[280px_minmax(0,1fr)]">
       <div className="space-y-2">
+        <button onClick={() => setAdding((v) => !v)} className={`${btn} w-full`}>{adding ? "Cancelar" : "+ Novo utilizador"}</button>
+        {adding && (
+          <form onSubmit={(e) => { e.preventDefault(); create.mutate(); }} className="rounded-lg border border-border p-3 space-y-2">
+            <input required aria-label="Nome" placeholder="Nome" className={field} value={nu.full_name} onChange={(e) => setNu({ ...nu, full_name: e.target.value })} />
+            <input required type="email" aria-label="Email" placeholder="Email" className={field} value={nu.email} onChange={(e) => setNu({ ...nu, email: e.target.value })} />
+            <input aria-label="Telefone" placeholder="Telefone (opcional)" className={field} value={nu.phone} onChange={(e) => setNu({ ...nu, phone: e.target.value })} />
+            <input required minLength={8} aria-label="Palavra-passe temporária" placeholder="Palavra-passe temporária (mín. 8)" className={field} value={nu.password} onChange={(e) => setNu({ ...nu, password: e.target.value })} />
+            <p className="text-xs text-muted-foreground">Entregue o email e a palavra-passe ao cliente para ele entrar na Área cliente.</p>
+            {create.isError && <p className="text-sm text-destructive">{create.error.message}</p>}
+            <button disabled={create.isPending} className={`${btn} w-full`}>{create.isPending ? "A criar…" : "Criar utilizador"}</button>
+          </form>
+        )}
         <input placeholder="Procurar cliente" className={field} value={q} onChange={(e) => setQ(e.target.value)} />
         <p className="text-xs text-muted-foreground">{list.data?.length ?? 0} clientes</p>
         {filtered.map((c) => (
@@ -185,7 +220,25 @@ function Customers() {
           </button>
         ))}
       </div>
-      <div>{current ? <CustomerRecords id={current.id} name={current.full_name || current.email || ""} /> : <p className="text-sm text-muted-foreground">Escolha um cliente para ver e registar serviços.</p>}</div>
+      <div>
+        {current ? (
+          <>
+            <CustomerRecords id={current.id} name={current.full_name || current.email || ""} />
+            {current.id !== user.id && (
+              <div className="mt-8 border-t border-border pt-4">
+                {remove.isError && <p className="mb-2 text-sm text-destructive">{remove.error.message}</p>}
+                <button
+                  disabled={remove.isPending}
+                  onClick={() => { if (confirm(`Apagar a conta de "${current.full_name || current.email}"? O histórico de serviços deste cliente também é apagado e não pode ser recuperado.`)) remove.mutate(current.id); }}
+                  className="h-10 px-4 rounded-md border border-destructive text-destructive text-sm font-semibold disabled:opacity-60"
+                >
+                  {remove.isPending ? "A apagar…" : "Apagar utilizador"}
+                </button>
+              </div>
+            )}
+          </>
+        ) : <p className="text-sm text-muted-foreground">Escolha um cliente para ver e registar serviços.</p>}
+      </div>
     </div>
   );
 }
