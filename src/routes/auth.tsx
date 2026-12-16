@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useAuthUser } from "@/lib/use-auth-user";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 
@@ -28,11 +29,16 @@ function AuthPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Anyone already signed in (including on return from Google) leaves this page for the main screen.
+  const { user, ready } = useAuthUser();
+  useEffect(() => {
+    if (ready && user) navigate({ to: "/", replace: true });
+  }, [ready, user, navigate]);
+
   async function goHome() {
     const { data } = await supabase.auth.getUser();
     if (!data.user) return;
-    const { data: isAdmin } = await supabase.rpc("has_role", { _user_id: data.user.id, _role: "admin" });
-    navigate({ to: isAdmin ? "/admin" : "/conta" });
+    navigate({ to: "/", replace: true });
   }
 
   async function submit(e: React.FormEvent) {
@@ -59,7 +65,7 @@ function AuthPage() {
   }
 
   async function google() {
-    const result = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin + "/auth" });
+    const result = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
     if (result.error) return setMsg("Não foi possível entrar com Google.");
     if (result.redirected) return;
     await goHome();
