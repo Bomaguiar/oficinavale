@@ -9,6 +9,10 @@ import { adminCreateUser, adminDeleteUser } from "@/lib/admin-users.functions";
 import { invoiceDescription, invoiceTotalCents, suggestedInvoiceAmount, type InvoiceLine } from "@/lib/invoice-lines";
 import { CustomerVehicles, useCustomerVehicles } from "@/components/CustomerVehicles";
 import { normalizeVehicle } from "@/lib/customer-vehicles";
+import { RecordPhotos, uploadPhotos } from "@/components/RecordPhotos";
+import { GalleryAdmin } from "@/components/GalleryAdmin";
+import { setInvoiceDelivery } from "@/lib/payments.functions";
+import { invoiceNumberLabel } from "@/lib/payment-notice";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -31,7 +35,7 @@ const btn = "h-10 px-4 rounded-md bg-brand text-brand-foreground text-sm font-se
 function AdminPage() {
   const { user } = Route.useRouteContext();
   const signOut = useSignOut();
-  const [tab, setTab] = useState<"pacotes" | "carrinhas" | "clientes" | "pagamentos">("pacotes");
+  const [tab, setTab] = useState<"pacotes" | "carrinhas" | "clientes" | "pagamentos" | "galeria">("pacotes");
   const role = useQuery({
     queryKey: ["is-admin", user.id],
     queryFn: async () => (await supabase.rpc("has_role", { _user_id: user.id, _role: "admin" })).data === true,
@@ -57,10 +61,10 @@ function AdminPage() {
           <button onClick={signOut} className="text-sm text-muted-foreground hover:text-foreground">Sair</button>
         </div>
         <h1 className="mt-4 text-3xl font-bold text-foreground">Administração</h1>
-        <div className="mt-6 flex gap-1 border-b border-border">
-          {(["pacotes", "carrinhas", "clientes", "pagamentos"] as const).map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={`px-4 py-2 text-sm font-medium capitalize border-b-2 -mb-px ${tab === t ? "border-brand text-foreground" : "border-transparent text-muted-foreground"}`}>
-              {t === "pacotes" ? "Pacotes" : t === "carrinhas" ? "Carrinhas" : t === "clientes" ? "Clientes" : "Pagamentos"}
+        <div className="mt-6 flex gap-1 overflow-x-auto border-b border-border">
+          {(["pacotes", "carrinhas", "clientes", "pagamentos", "galeria"] as const).map((t) => (
+            <button key={t} onClick={() => setTab(t)} className={`shrink-0 px-4 py-2 text-sm font-medium capitalize border-b-2 -mb-px ${tab === t ? "border-brand text-foreground" : "border-transparent text-muted-foreground"}`}>
+              {t === "pacotes" ? "Pacotes" : t === "carrinhas" ? "Carrinhas" : t === "clientes" ? "Clientes" : t === "pagamentos" ? "Pagamentos" : "Galeria"}
             </button>
           ))}
         </div>
@@ -69,6 +73,7 @@ function AdminPage() {
           {tab === "carrinhas" && <VanRates />}
           {tab === "clientes" && <Customers />}
           {tab === "pagamentos" && <Payments />}
+          {tab === "galeria" && <GalleryAdmin />}
         </div>
       </div>
     </div>
@@ -86,10 +91,32 @@ function PaymentStatus({ status, environment }: { status: string; environment: s
   );
 }
 
+function DeliverySelect({ id, value }: { id: string; value: string | null }) {
+  const qc = useQueryClient();
+  const fn = useServerFn(setInvoiceDelivery);
+  const save = useMutation({
+    mutationFn: async (v: string) => {
+      const r = await fn({ data: { paymentId: id, deliveredVia: v === "mao" || v === "digital" ? v : null } });
+      if (!r.ok) throw new Error(r.error);
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin-payments"] }); qc.invalidateQueries({ queryKey: ["admin-invoices"] }); },
+  });
+  return (
+    <label className="block text-xs text-muted-foreground">Fatura entregue
+      <select aria-label="Entrega da fatura" disabled={save.isPending} value={value ?? ""} onChange={(e) => save.mutate(e.target.value)} className="mt-1 block h-9 rounded-md border border-border bg-background px-2 text-xs text-foreground">
+        <option value="">Por entregar</option>
+        <option value="mao">Entregue em mão</option>
+        <option value="digital">Entregue digital</option>
+      </select>
+      {save.isError && <span role="alert" className="text-destructive">{save.error.message}</span>}
+    </label>
+  );
+}
+
 function Payments() {
   const list = useQuery({
     queryKey: ["admin-payments"],
-    queryFn: async () => (await supabase.from("payments").select("id,kind,description,amount_cents,status,environment,customer_name,customer_phone,customer_email,created_at").order("created_at", { ascending: false }).limit(200)).data ?? [],
+    queryFn: async () => (await supabase.from("payments").select("id,kind,description,amount_cents,status,environment,customer_name,customer_phone,customer_email,created_at,invoice_number,plate,delivered_via,profiles(full_name)").order("created_at", { ascending: false }).limit(200)).data ?? [],
   });
   return (
     <div className="space-y-2">
@@ -98,18 +125,22 @@ function Payments() {
       {list.data?.map((p) => (
         <div key={p.id} className="rounded-md border border-border p-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
           <div className="min-w-0">
-            <div className="text-sm font-medium text-foreground">{KIND_LABEL[p.kind] ?? p.kind} · {formatCents(p.amount_cents)}</div>
-            <div className="text-xs text-muted-foreground">{p.description}</div>
-            <div className="text-xs text-muted-foreground">{new Date(p.created_at).toLocaleString("pt-PT")}{p.customer_name ? ` · ${p.customer_name}` : ""}{p.customer_phone ? ` · ${p.customer_phone}` : ""}{p.customer_email ? ` · ${p.customer_email}` : ""}</div>
+            <div className="text-sm font-medium text-foreground">Fatura nº {invoiceNumberLabel(p.invoice_number)} · {KIND_LABEL[p.kind] ?? p.kind} · {formatCents(p.amount_cents)}</div>
+            <div className="text-sm text-foreground">Cliente: {p.customer_name || p.profiles?.full_name || "—"} · Matrícula: {p.plate || "—"}</div>
+            <div className="whitespace-pre-line text-xs text-muted-foreground">{p.description}</div>
+            <div className="text-xs text-muted-foreground">{new Date(p.created_at).toLocaleString("pt-PT")}{p.customer_phone ? ` · ${p.customer_phone}` : ""}{p.customer_email ? ` · ${p.customer_email}` : ""}</div>
           </div>
-          <PaymentStatus status={p.status} environment={p.environment} />
+          <div className="space-y-2 text-right">
+            <PaymentStatus status={p.status} environment={p.environment} />
+            <DeliverySelect id={p.id} value={p.delivered_via} />
+          </div>
         </div>
       ))}
     </div>
   );
 }
 
-function CustomerInvoices({ id }: { id: string }) {
+function CustomerInvoices({ id, customer }: { id: string; customer: { full_name: string | null; email: string | null; phone: string | null } }) {
   const qc = useQueryClient();
   const [description, setDescription] = useState("");
   const [vehicleId, setVehicleId] = useState("");
@@ -124,7 +155,7 @@ function CustomerInvoices({ id }: { id: string }) {
   const updateLine = (index: number, patch: Partial<InvoiceLine>) => setLines((current) => current.map((line, i) => i === index ? { ...line, ...patch } : line));
   const list = useQuery({
     queryKey: ["admin-invoices", id],
-    queryFn: async () => (await supabase.from("payments").select("id,kind,description,amount_cents,status,environment,created_at").eq("user_id", id).order("created_at", { ascending: false })).data ?? [],
+    queryFn: async () => (await supabase.from("payments").select("id,kind,description,amount_cents,status,environment,created_at,invoice_number,delivered_via").eq("user_id", id).order("created_at", { ascending: false })).data ?? [],
   });
   const refresh = () => { qc.invalidateQueries({ queryKey: ["admin-invoices", id] }); qc.invalidateQueries({ queryKey: ["admin-payments"] }); };
   const add = useMutation({
@@ -133,7 +164,7 @@ function CustomerInvoices({ id }: { id: string }) {
       if (cents == null || cents < 50) throw new Error("Escolha os serviços e indique preços válidos, com um total de pelo menos 0,50 €.");
       const car = cars.data?.find((c) => c.id === vehicleId);
       const title = [description, car ? `${car.name}${car.plate ? ` · ${car.plate}` : ""}` : ""].filter(Boolean).join(" — ");
-      const { error } = await supabase.from("payments").insert({ user_id: id, kind: "invoice", description: invoiceDescription(title, lines), amount_cents: cents });
+      const { error } = await supabase.from("payments").insert({ user_id: id, kind: "invoice", description: invoiceDescription(title, lines), amount_cents: cents, customer_name: customer.full_name, customer_email: customer.email, customer_phone: customer.phone, car: car?.name ?? null, plate: car?.plate || null });
       if (error) throw new Error("Não foi possível criar a fatura.");
     },
     onSuccess: () => { setDescription(""); setLines([emptyLine()]); refresh(); qc.invalidateQueries({ queryKey: ["payments", id] }); },
@@ -185,9 +216,10 @@ function CustomerInvoices({ id }: { id: string }) {
           <div key={p.id} className="rounded-md border border-border p-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center">
             <div className="min-w-0">
               <div className="whitespace-pre-line text-sm font-medium text-foreground">{p.description}</div>
-              <div className="text-xs text-muted-foreground">{KIND_LABEL[p.kind] ?? p.kind} · {formatCents(p.amount_cents)} · {new Date(p.created_at).toLocaleDateString("pt-PT")}</div>
+              <div className="text-xs text-muted-foreground">Fatura nº {invoiceNumberLabel(p.invoice_number)} · {KIND_LABEL[p.kind] ?? p.kind} · {formatCents(p.amount_cents)} · {new Date(p.created_at).toLocaleDateString("pt-PT")}</div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <DeliverySelect id={p.id} value={p.delivered_via} />
               <PaymentStatus status={p.status} environment={p.environment} />
               {p.status !== "paid" && <button onClick={() => { if (confirm("Apagar esta fatura?")) del.mutate(p.id); }} className="text-xs text-muted-foreground hover:text-foreground">Apagar</button>}
             </div>
@@ -353,7 +385,7 @@ function Customers() {
           <>
             <CustomerVehicles key={`cars-${current.id}`} customerId={current.id} />
             <CustomerRecords key={`records-${current.id}`} id={current.id} name={current.full_name || current.email || ""} />
-            <CustomerInvoices key={`invoices-${current.id}`} id={current.id} />
+            <CustomerInvoices key={`invoices-${current.id}`} id={current.id} customer={current} />
             {current.id !== user.id && (
               <div className="mt-8 border-t border-border pt-4">
                 {remove.isError && <p className="mb-2 text-sm text-destructive">{remove.error.message}</p>}
@@ -378,6 +410,7 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
   const empty = { car: "", plate: "", service: "", sku: "", service_date: new Date().toISOString().slice(0, 10), price: "", notes: "" };
   const [f, setF] = useState(empty);
   const [vehicleId, setVehicleId] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
   const cars = useCustomerVehicles(id);
   const pkgs = useQuery({
     queryKey: ["admin-packages"],
@@ -393,16 +426,30 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
       const { error: vehicleError } = await supabase.from("customer_vehicles").upsert({ customer_id: id, ...vehicle }, { onConflict: "customer_id,vehicle_key" });
       if (vehicleError) throw new Error("Não foi possível guardar o carro. O serviço não foi registado.");
       qc.invalidateQueries({ queryKey: ["customer-vehicles", id] });
+      const photos = await uploadPhotos("service-photos", id, files);
       const { error } = await supabase.from("service_records").insert({
+        photos,
         customer_id: id, car: vehicle.name, plate: vehicle.plate || null, service: f.service, sku: f.sku || null, service_date: f.service_date,
         price: f.price ? Number(f.price.replace(",", ".")) : null, notes: f.notes || null,
       });
       if (error) throw error;
     },
-    onSuccess: () => { setF({ ...empty, car: f.car, plate: f.plate }); qc.invalidateQueries({ queryKey: ["records", id] }); },
+    onSuccess: () => { setF({ ...empty, car: f.car, plate: f.plate }); setFiles([]); qc.invalidateQueries({ queryKey: ["records", id] }); },
+  });
+  const addPhotos = useMutation({
+    mutationFn: async (v: { rid: string; existing: string[]; files: File[] }) => {
+      const photos = await uploadPhotos("service-photos", id, v.files);
+      const { error } = await supabase.from("service_records").update({ photos: [...v.existing, ...photos] }).eq("id", v.rid);
+      if (error) throw new Error("Não foi possível guardar as fotos.");
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["records", id] }),
   });
   const del = useMutation({
-    mutationFn: async (rid: string) => { const { error } = await supabase.from("service_records").delete().eq("id", rid); if (error) throw error; },
+    mutationFn: async (r: { id: string; photos: string[] }) => {
+      const { error } = await supabase.from("service_records").delete().eq("id", r.id);
+      if (error) throw error;
+      if (r.photos.length) await supabase.storage.from("service-photos").remove(r.photos);
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["records", id] }),
   });
   return (
@@ -426,10 +473,14 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
         </select>
         <input type="date" required className={field} value={f.service_date} onChange={(e) => setF({ ...f, service_date: e.target.value })} />
         <input placeholder="Preço €" inputMode="decimal" className={field} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />
-        <input placeholder="Notas" className={field} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
+        <textarea aria-label="Notas" placeholder="Notas (pode usar várias linhas)" rows={4} className={`${field} h-auto py-2 sm:col-span-2`} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
+        <label className="text-xs text-muted-foreground sm:col-span-2">Fotos (opcional){files.length ? ` · ${files.length} escolhida(s)` : ""}
+          <input aria-label="Fotos do serviço" type="file" accept="image/*" multiple className="mt-1 block w-full text-sm text-foreground" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} key={records.data?.length ?? 0} />
+        </label>
         <button disabled={add.isPending} className={`${btn} sm:col-span-2`}>Registar serviço</button>
       </form>
       {add.isError && <p role="alert" className="mt-2 text-sm text-destructive">{add.error.message}</p>}
+      {addPhotos.isError && <p role="alert" className="mt-2 text-sm text-destructive">{addPhotos.error.message}</p>}
       <div className="mt-4 space-y-2">
         {records.data?.length === 0 && <p className="text-sm text-muted-foreground">Sem serviços registados.</p>}
         {records.data?.map((r) => (
@@ -437,9 +488,14 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
             <div className="min-w-0">
               <div className="text-sm font-medium text-foreground">{r.sku && <span className="font-mono text-xs text-muted-foreground mr-2">{r.sku}</span>}{r.service}</div>
               <div className="text-xs text-muted-foreground">{new Date(r.service_date).toLocaleDateString("pt-PT")} · {r.car}{r.plate ? ` · ${r.plate}` : ""}{r.price != null ? ` · ${Number(r.price).toFixed(2)} €` : ""}</div>
-              {r.notes && <div className="text-xs text-muted-foreground mt-1">{r.notes}</div>}
+              {r.notes && <div className="whitespace-pre-line text-xs text-muted-foreground mt-1">{r.notes}</div>}
+              <RecordPhotos paths={r.photos} />
+              <label className="mt-2 inline-block cursor-pointer text-xs font-semibold text-brand">+ Adicionar fotos
+                <input aria-label="Adicionar fotos ao serviço" type="file" accept="image/*" multiple className="sr-only" disabled={addPhotos.isPending}
+                  onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) addPhotos.mutate({ rid: r.id, existing: r.photos, files: fs }); }} />
+              </label>
             </div>
-            <button onClick={() => { if (confirm("Apagar este registo?")) del.mutate(r.id); }} className="text-xs text-muted-foreground hover:text-foreground">Apagar</button>
+            <button onClick={() => { if (confirm("Apagar este registo?")) del.mutate({ id: r.id, photos: r.photos }); }} className="text-xs text-muted-foreground hover:text-foreground">Apagar</button>
           </div>
         ))}
       </div>

@@ -6,6 +6,8 @@ import { useSignOut } from "@/lib/use-sign-out";
 import { InvoicePayButton } from "@/components/PaymentDialog";
 import { formatCents } from "@/lib/payment-amounts";
 import { CustomerVehicles } from "@/components/CustomerVehicles";
+import { RecordPhotos } from "@/components/RecordPhotos";
+import { invoiceNumberLabel } from "@/lib/payment-notice";
 
 export const Route = createFileRoute("/_authenticated/conta")({
   head: () => ({
@@ -47,7 +49,7 @@ function ContaPage() {
   const payments = useQuery({
     queryKey: ["payments", user.id],
     queryFn: async () => {
-      const { data, error } = await supabase.from("payments").select("id,kind,description,amount_cents,status,created_at,paid_at").eq("user_id", user.id).order("created_at", { ascending: false });
+      const { data, error } = await supabase.from("payments").select("id,kind,description,amount_cents,status,created_at,paid_at,invoice_number").eq("user_id", user.id).order("created_at", { ascending: false });
       if (error) throw error;
       return data;
     },
@@ -84,7 +86,7 @@ function ContaPage() {
                   <div className="min-w-0">
                     <div className="whitespace-pre-line font-semibold text-foreground">{p.description}</div>
                     <div className="text-sm text-muted-foreground">
-                      {formatCents(p.amount_cents)} · {p.status === "paid" ? `Pago em ${new Date(p.paid_at ?? p.created_at).toLocaleDateString("pt-PT")}` : "Por pagar"}
+                      Fatura nº {invoiceNumberLabel(p.invoice_number)} · {formatCents(p.amount_cents)} · {p.status === "paid" ? `Pago em ${new Date(p.paid_at ?? p.created_at).toLocaleDateString("pt-PT")}` : "Por pagar"}
                     </div>
                   </div>
                   {p.status !== "paid" && p.kind === "invoice" && <InvoicePayButton paymentId={p.id} />}
@@ -114,7 +116,8 @@ function ContaPage() {
                   <div className="text-xs text-muted-foreground">{new Date(r.service_date).toLocaleDateString("pt-PT")}</div>
                 </div>
               </div>
-              {r.notes && <p className="mt-2 text-sm text-muted-foreground">{r.notes}</p>}
+              {r.notes && <p className="mt-2 whitespace-pre-line text-sm text-muted-foreground">{r.notes}</p>}
+              <RecordPhotos paths={r.photos} />
             </div>
           ))}
         </div>

@@ -29,6 +29,13 @@
       "when": 1797423206724,
       "tag": "0003_customer_vehicles",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797679683514,
+      "tag": "0004_photos_gallery_invoice_details",
+      "breakpoints": true
     }
   ]
 }

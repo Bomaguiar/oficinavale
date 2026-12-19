@@ -67,6 +67,7 @@ export const startBookingPayment = createServerFn({ method: "POST" })
         customer_phone: data.phone,
         customer_email: data.email ?? null,
         environment: data.environment,
+        ...(data.kind === "service" ? { car: data.car, plate: data.plate } : {}),
       })
       .select("id")
       .single();
@@ -130,4 +131,19 @@ export const confirmPayment = createServerFn({ method: "POST" })
       console.error("confirmPayment failed", getStripeErrorMessage(e));
       return { status: "unknown" };
     }
+  });
+
+/** Admin marks how the invoice reached the customer. Only the delivery fields change; paid status is untouched. */
+export const setInvoiceDelivery = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ paymentId: z.string().uuid(), deliveredVia: z.enum(["mao", "digital"]).nullable() }).parse(d))
+  .handler(async ({ data, context }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+    if (isAdmin !== true) return { ok: false, error: "Sem acesso." };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin
+      .from("payments")
+      .update({ delivered_via: data.deliveredVia, delivered_at: data.deliveredVia ? new Date().toISOString() : null })
+      .eq("id", data.paymentId);
+    return error ? { ok: false, error: "Não foi possível guardar." } : { ok: true };
   });

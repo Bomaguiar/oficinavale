@@ -1,6 +1,7 @@
 import { createStripeClient, type StripeEnv, type WebhookSession } from "@/lib/stripe.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { isWeekendOrHoliday, loadVanRate, TIER_INFO, type VanTier } from "@/lib/booking.server";
+import { paidNoticeEmail } from "@/lib/payment-notice";
 import { fixedTotalCents, vanRentalCents, type ExtraKmOption } from "@/lib/payment-amounts";
 
 // In-person services; prices on the site already include IVA.
@@ -152,11 +153,32 @@ export async function settleSession(session: WebhookSession, env: StripeEnv): Pr
   const paymentId = session.metadata?.["paymentId"];
   if (!paymentId) return;
   if (session.payment_status === "unpaid") return;
-  await supabaseAdmin
+  // Returns a row only for the call that actually flips it to paid, so the notice goes out once.
+  const { data: row } = await supabaseAdmin
     .from("payments")
     .update({ status: "paid", paid_at: new Date().toISOString(), environment: env, stripe_session_id: session.id })
     .eq("id", paymentId)
-    .neq("status", "paid");
+    .neq("status", "paid")
+    .select("id,user_id,invoice_number,description,amount_cents,customer_name,customer_email,plate")
+    .maybeSingle();
+  if (!row) return;
+
+  let name = row.customer_name;
+  let email = row.customer_email;
+  if (row.user_id && (!name || !email)) {
+    const { data: profile } = await supabaseAdmin.from("profiles").select("full_name,email").eq("id", row.user_id).maybeSingle();
+    name = name ?? profile?.full_name ?? null;
+    email = email ?? profile?.email ?? null;
+  }
+  const notice = paidNoticeEmail({
+    invoiceNumber: row.invoice_number, customerName: name, plate: row.plate, amountCents: row.amount_cents, description: row.description,
+  });
+  const { notifyOwner } = await import("@lovable.dev/email-js");
+  const result = await notifyOwner(
+    { ...notice, ...(email ? { replyTo: email } : {}) },
+    { apiKey: process.env["LOVABLE_API_KEY"], idempotencyKey: `payment-paid-${row.id}` },
+  );
+  console.log("owner notification", JSON.stringify(result));
 }
 
 export async function failSession(session: WebhookSession): Promise<void> {

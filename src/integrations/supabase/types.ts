@@ -50,18 +50,48 @@ export type Database = {
           },
         ]
       }
+      gallery_photos: {
+        Row: {
+          created_at: string
+          id: string
+          link: string | null
+          path: string
+          sort_order: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          link?: string | null
+          path: string
+          sort_order?: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          link?: string | null
+          path?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
       payments: {
         Row: {
           amount_cents: number
+          car: string | null
           created_at: string
           customer_email: string | null
           customer_name: string | null
           customer_phone: string | null
+          delivered_at: string | null
+          delivered_via: string | null
           description: string
           environment: string | null
           id: string
+          invoice_number: number | null
           kind: string
           paid_at: string | null
+          plate: string | null
           status: string
           stripe_session_id: string | null
           user_id: string | null
@@ -69,30 +99,40 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount_cents: number
+          car?: string | null
           created_at?: string
           customer_email?: string | null
           customer_name?: string | null
           customer_phone?: string | null
+          delivered_at?: string | null
+          delivered_via?: string | null
           description: string
           environment?: string | null
           id?: string
+          invoice_number?: number | null
           kind: string
           paid_at?: string | null
+          plate?: string | null
           status?: string
           stripe_session_id?: string | null
           user_id?: string | null
         }
         Update: {
           amount_cents?: number
+          car?: string | null
           created_at?: string
           customer_email?: string | null
           customer_name?: string | null
           customer_phone?: string | null
+          delivered_at?: string | null
+          delivered_via?: string | null
           description?: string
           environment?: string | null
           id?: string
+          invoice_number?: number | null
           kind?: string
           paid_at?: string | null
+          plate?: string | null
           status?: string
           stripe_session_id?: string | null
           user_id?: string | null
@@ -173,6 +213,7 @@ export type Database = {
           customer_id: string
           id: string
           notes: string | null
+          photos: string[]
           plate: string | null
           price: number | null
           service: string
@@ -186,6 +227,7 @@ export type Database = {
           customer_id: string
           id?: string
           notes?: string | null
+          photos?: string[]
           plate?: string | null
           price?: number | null
           service: string
@@ -198,6 +240,7 @@ export type Database = {
           customer_id?: string
           id?: string
           notes?: string | null
+          photos?: string[]
           plate?: string | null
           price?: number | null
           service?: string

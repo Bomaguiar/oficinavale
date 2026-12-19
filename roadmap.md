@@ -5,3 +5,10 @@
 - [x] Add multi-service invoices with automatic package prices and verify selection, totals, and saving.
 
 - [x] Save customer cars and reuse them in service records and invoices; verify persistence and customer access.
+
+- [x] Notas de serviço com quebras de linha e fotos.
+- [x] Carrossel de fotos do Instagram na página principal, carregadas no admin (Galeria).
+- [x] Pagamentos: nº de fatura, nome e matrícula do cliente, estado de entrega (mão/digital).
+- [x] Aviso por email à oficina quando um pagamento é feito (nome, matrícula, nº de fatura).
+- [ ] Aviso de pagamento ao cliente por email: à espera de o dono configurar um domínio de email (More → Emails).
+- [ ] Avisos por WhatsApp: o dono escolheu só email por agora; precisa de ligar uma conta WhatsApp Business.

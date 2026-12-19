@@ -29,6 +29,7 @@ import { BookingModal } from "@/components/BookingModal";
 import { VanRentalModal } from "@/components/VanRentalModal";
 import { ChatWidget } from "@/components/ChatWidget";
 import { AnimatedLogo } from "@/components/AnimatedLogo";
+import { InstagramCarousel } from "@/components/InstagramCarousel";
 import { useAuthUser } from "@/lib/use-auth-user";
 import { PHONE, PHONE_DISPLAY, whatsappLink } from "@/lib/whatsapp";
 
@@ -552,11 +553,7 @@ function Index() {
                 Aluguer de carrinhas.
               </h2>
               <p className="mt-4 text-muted-foreground text-lg">
-                Temos 3 carrinhas disponíveis —{" "}
-                <span className="text-foreground font-medium">Ronaldo</span>,{" "}
-                <span className="text-foreground font-medium">Carlos</span> e{" "}
-                <span className="text-foreground font-medium">Joana</span>. Cada cliente pode alugar
-                uma de cada vez.
+                Temos 3 carrinhas disponíveis. Cada cliente pode alugar uma de cada vez.
               </p>
 
               <div className="mt-6 grid sm:grid-cols-2 gap-3 text-sm">
@@ -620,6 +617,8 @@ function Index() {
           </div>
         </div>
       </section>
+
+      <InstagramCarousel />
 
       {/* REVIEWS */}
       <section className="px-4 sm:px-6 py-24">
