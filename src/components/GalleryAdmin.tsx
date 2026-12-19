@@ -13,7 +13,7 @@ export function GalleryAdmin() {
     queryFn: async () => (await supabase.from("gallery_photos").select("id,path,link").order("sort_order").order("created_at", { ascending: false })).data ?? [],
   });
   const urls = useSignedPhotos("gallery", list.data?.map((p) => p.path) ?? []);
-  const refresh = () => qc.invalidateQueries({ queryKey: ["gallery"] });
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["gallery"] }); qc.invalidateQueries({ queryKey: ["gallery-public"] }); };
   const add = useMutation({
     mutationFn: async (files: File[]) => {
       const paths = await uploadPhotos("gallery", "instagram", files);

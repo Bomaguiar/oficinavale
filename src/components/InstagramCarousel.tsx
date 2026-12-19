@@ -1,19 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Instagram } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import { useSignedPhotos } from "@/components/RecordPhotos";
+import { useServerFn } from "@tanstack/react-start";
+import { getGalleryPhotos } from "@/lib/gallery.functions";
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel";
 
 const INSTAGRAM_URL = "https://www.instagram.com/oficinavale";
 
 /** Photos the owner uploads in the admin page; hidden until there is at least one. */
 export function InstagramCarousel() {
-  const photos = useQuery({
-    queryKey: ["gallery"],
-    queryFn: async () => (await supabase.from("gallery_photos").select("id,path,link").order("sort_order").order("created_at", { ascending: false })).data ?? [],
-  });
-  const urls = useSignedPhotos("gallery", photos.data?.map((p) => p.path) ?? []);
-  if (!photos.data?.length || !urls.data) return null;
+  const load = useServerFn(getGalleryPhotos);
+  const photos = useQuery({ queryKey: ["gallery-public"], queryFn: () => load(), staleTime: 50 * 60 * 1000 });
+  if (!photos.data?.length) return null;
   return (
     <section id="instagram" className="px-4 sm:px-6 py-24 border-t border-border">
       <div className="mx-auto max-w-6xl">
@@ -28,17 +25,13 @@ export function InstagramCarousel() {
         </div>
         <Carousel opts={{ align: "start", loop: photos.data.length > 4 }} aria-label="Fotos do Instagram">
           <CarouselContent>
-            {photos.data.map((p) => {
-              const url = urls.data[p.path];
-              if (!url) return null;
-              return (
-                <CarouselItem key={p.id} className="basis-[78%] sm:basis-1/3 lg:basis-1/4">
-                  <a href={p.link || INSTAGRAM_URL} target="_blank" rel="noreferrer" className="block aspect-square overflow-hidden rounded-2xl border border-border bg-surface">
-                    <img src={url} alt="Trabalho da Oficina Vale no Instagram" loading="lazy" className="size-full object-cover transition-transform duration-500 hover:scale-105" />
-                  </a>
-                </CarouselItem>
-              );
-            })}
+            {photos.data.map((p) => (
+              <CarouselItem key={p.id} className="basis-[78%] sm:basis-1/3 lg:basis-1/4">
+                <a href={p.link || INSTAGRAM_URL} target="_blank" rel="noreferrer" className="block aspect-square overflow-hidden rounded-2xl border border-border bg-surface">
+                  <img src={p.url} alt="Trabalho da Oficina Vale no Instagram" loading="lazy" className="size-full object-cover transition-transform duration-500 hover:scale-105" />
+                </a>
+              </CarouselItem>
+            ))}
           </CarouselContent>
           <div className="mt-6 flex justify-end gap-2">
             <CarouselPrevious aria-label="Foto anterior" className="static translate-x-0 translate-y-0 h-10 w-10" />
