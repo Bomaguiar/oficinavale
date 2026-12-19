@@ -1,6 +1,6 @@
 # Roadmap
 
-- [ ] Replace the gallery's saved red-square image with real Instagram photos: waiting for the owner to upload the photos.
+- [x] Replace the gallery's saved red-square image with eight original public @oficinavale photos, without needing Instagram account access.
 
 - [ ] Take real payments: the owner must complete the go-live steps in the Payments tab (claim the account); until then the published site hides the pay buttons.
 
