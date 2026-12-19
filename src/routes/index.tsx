@@ -560,7 +560,7 @@ function Index() {
                 <div className="flex items-start gap-2">
                   <Clock className="h-4 w-4 text-brand mt-0.5 shrink-0" />
                   <span className="text-muted-foreground">
-                    <strong className="text-foreground">10€/hora</strong> · mínimo de 2 horas
+                    <strong className="text-foreground">10€/hora</strong> · mínimo de 3 horas
                   </span>
                 </div>
                 <div className="flex items-start gap-2">
