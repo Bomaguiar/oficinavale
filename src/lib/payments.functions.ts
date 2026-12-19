@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { getRequestHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { getStripeErrorMessage, createStripeClient } from "@/lib/stripe.server";
@@ -13,6 +14,7 @@ const base = {
   name: z.string().trim().min(2).max(80),
   phone: z.string().trim().min(6).max(20),
   email: z.string().trim().email().max(120).optional(),
+  calendarEventId: z.string().trim().min(1).max(200).optional(),
 };
 const dateISO = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const hhmm = z.string().regex(/^\d{2}:\d{2}$/);
@@ -40,7 +42,7 @@ type VanInput = {
   kind: "van_deposit" | "van_rental"; tier: "premium" | "economica"; dateISO: string; startTime: string; hours: number; extraKm: "none" | "200" | "300";
 };
 type ServiceInput = { kind: "service"; services: string[]; dateISO: string; time: string; car: string; plate: string };
-type Common = { environment: "sandbox" | "live"; origin: string; name: string; phone: string; email?: string };
+type Common = { environment: "sandbox" | "live"; origin: string; name: string; phone: string; email?: string; calendarEventId?: string };
 export type BookingPaymentRequest = Common & (VanInput | ServiceInput);
 /** What the booking screens send; the pay button adds the environment and origin. */
 export type BookingPaymentBody = Omit<Common, "environment" | "origin"> & (VanInput | ServiceInput);
@@ -57,15 +59,29 @@ export const startBookingPayment = createServerFn({ method: "POST" })
     const quote = await quoteBookingPayment(data);
     if ("error" in quote) return { error: quote.error };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // The global auth attacher supplies a token only when this visitor is signed in.
+    // Verify it on the server; never trust a customer id sent by the browser.
+    const authorization = getRequestHeader("authorization");
+    let userId: string | undefined;
+    let accountEmail: string | undefined;
+    if (authorization?.startsWith("Bearer ")) {
+      const { data: authenticated } = await supabaseAdmin.auth.getUser(authorization.slice(7));
+      userId = authenticated.user?.id;
+      accountEmail = authenticated.user?.email ?? undefined;
+    }
+    const customerEmail = data.email ?? accountEmail;
     const { data: row, error } = await supabaseAdmin
       .from("payments")
       .insert({
+        user_id: userId ?? null,
         kind: data.kind,
         description: quote.description,
         amount_cents: quote.amountCents,
         customer_name: data.name,
         customer_phone: data.phone,
-        customer_email: data.email ?? null,
+        customer_email: customerEmail ?? null,
+        calendar_event_id: data.calendarEventId ?? null,
+        booking_date: data.dateISO,
         environment: data.environment,
         ...(data.kind === "service" ? { car: data.car, plate: data.plate } : {}),
       })
@@ -75,7 +91,8 @@ export const startBookingPayment = createServerFn({ method: "POST" })
     try {
       const clientSecret = await openCheckout({
         paymentId: row.id, quote, env: data.environment, origin: new URL(data.origin).origin,
-        ...(data.email ? { email: data.email } : {}),
+        ...(userId ? { userId } : {}),
+        ...(customerEmail ? { email: customerEmail } : {}),
       });
       return { clientSecret };
     } catch (e) {

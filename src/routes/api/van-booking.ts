@@ -32,6 +32,7 @@ export const Route = createFileRoute("/api/van-booking")({
         return Response.json({
           ok: true,
           eventCreated: result.eventCreated,
+          eventId: result.eventId,
           price: result.price,
           deposit: result.deposit,
           endTime: result.endTime,

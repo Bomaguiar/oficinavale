@@ -1,3 +1,5 @@
+import { calendarPaymentUpdate, type CalendarPaymentEvent, type CalendarPaymentKind } from "@/lib/post-payment";
+
 const CAL_GW = "https://connector-gateway.lovable.dev/google_calendar/calendar/v3";
 const SHEETS_GW = "https://connector-gateway.lovable.dev/google_sheets/v4";
 const CALENDAR_ID = "primary";
@@ -32,7 +34,7 @@ export type BookingInput = {
 };
 
 export type BookingResult =
-  | { ok: true; eventCreated: boolean; eventLink: string }
+  | { ok: true; eventCreated: boolean; eventLink: string; eventId: string }
   | { ok: false; error: "slot_taken" | "missing_keys" | "invalid" | "calendar_error"; availableSlots?: string[] };
 
 type CalendarEvent = {
@@ -203,6 +205,7 @@ export async function createBooking(d: BookingInput): Promise<BookingResult> {
 
   // 2. Create the calendar event and invite the customer when email is provided.
   let eventLink = "";
+  let eventId = "";
   try {
     const ev = await fetch(`${CAL_GW}/calendars/${encodeURIComponent(CALENDAR_ID)}/events?sendUpdates=all`, {
       method: "POST",
@@ -218,8 +221,9 @@ export async function createBooking(d: BookingInput): Promise<BookingResult> {
       }),
     });
     if (!ev.ok) return { ok: false, error: "calendar_error" };
-    const evData = (await ev.json()) as { htmlLink?: string };
+    const evData = (await ev.json()) as { id?: string; htmlLink?: string };
     eventLink = evData.htmlLink ?? "";
+    eventId = evData.id ?? "";
   } catch {
     return { ok: false, error: "calendar_error" };
   }
@@ -255,7 +259,7 @@ export async function createBooking(d: BookingInput): Promise<BookingResult> {
     // non-fatal
   }
 
-  return { ok: true, eventCreated: !!eventLink, eventLink };
+  return { ok: true, eventCreated: !!eventLink, eventLink, eventId };
 }
 
 export async function getGarageAvailableSlots(
@@ -411,6 +415,7 @@ export type VanBookingResult =
       ok: true;
       eventCreated: boolean;
       eventLink: string;
+      eventId: string;
       price: number;
       deposit: number;
       endTime: string;
@@ -487,6 +492,7 @@ export async function createVanBooking(d: VanBookingInput): Promise<VanBookingRe
     : "Não";
 
   let eventLink = "";
+  let eventId = "";
   try {
     const ev = await fetch(
       `${CAL_GW}/calendars/${encodeURIComponent(CALENDAR_ID)}/events?sendUpdates=all`,
@@ -505,8 +511,9 @@ export async function createVanBooking(d: VanBookingInput): Promise<VanBookingRe
       },
     );
     if (ev.ok) {
-      const evData = (await ev.json()) as { htmlLink?: string };
+      const evData = (await ev.json()) as { id?: string; htmlLink?: string };
       eventLink = evData.htmlLink ?? "";
+      eventId = evData.id ?? "";
     }
   } catch {
     // non-fatal
@@ -546,11 +553,44 @@ export async function createVanBooking(d: VanBookingInput): Promise<VanBookingRe
     ok: true,
     eventCreated: !!eventLink,
     eventLink,
+    eventId,
     price,
     deposit,
     endTime,
     vanLabel: freeUnit,
   };
+}
+
+/** Marks the existing booking paid while preserving its calendar details and other payment labels. */
+export async function markCalendarBookingPaid(options: {
+  eventId: string;
+  paymentId: string;
+  kind: CalendarPaymentKind;
+  invoiceNumber: number | null;
+}): Promise<void> {
+  const lovableKey = process.env.LOVABLE_API_KEY;
+  const calKey = process.env.GOOGLE_CALENDAR_API_KEY;
+  if (!lovableKey || !calKey) throw new Error("Calendar connection is not configured");
+  const headers = {
+    Authorization: `Bearer ${lovableKey}`,
+    "X-Connection-Api-Key": calKey,
+    "Content-Type": "application/json",
+  };
+  const url = `${CAL_GW}/calendars/${encodeURIComponent(CALENDAR_ID)}/events/${encodeURIComponent(options.eventId)}`;
+  const existingResponse = await fetch(url, { headers });
+  if (!existingResponse.ok) throw new Error(`Calendar event read failed: ${existingResponse.status}`);
+  const existing = (await existingResponse.json()) as CalendarPaymentEvent;
+  const update = calendarPaymentUpdate(existing, {
+    id: options.paymentId,
+    kind: options.kind,
+    invoice_number: options.invoiceNumber,
+  });
+  const updated = await fetch(`${url}?sendUpdates=all`, {
+    method: "PATCH",
+    headers,
+    body: JSON.stringify(update),
+  });
+  if (!updated.ok) throw new Error(`Calendar event update failed: ${updated.status}`);
 }
 
 // Availability check for a whole tier on a given day. Returns busy windows that

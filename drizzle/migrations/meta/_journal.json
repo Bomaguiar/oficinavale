@@ -43,6 +43,13 @@
       "when": 1797690496502,
       "tag": "0005_gallery_files_admin_read",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797700567609,
+      "tag": "0006_link_paid_bookings_and_history",
+      "breakpoints": true
     }
   ]
 }

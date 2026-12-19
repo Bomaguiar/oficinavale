@@ -11,4 +11,6 @@
 - [x] Pagamentos: nº de fatura, nome e matrícula do cliente, estado de entrega (mão/digital).
 - [x] Aviso por email à oficina quando um pagamento é feito (nome, matrícula, nº de fatura).
 - [ ] Aviso de pagamento ao cliente por email: à espera de o dono configurar um domínio de email (More → Emails).
+- [x] Add paid garage services and invoices to the signed-in customer's service history automatically, without duplicates.
+- [x] Link booking payments to their calendar event and show service/rental/deposit as paid after settlement.
 - [ ] Avisos por WhatsApp: o dono escolheu só email por agora; precisa de ligar uma conta WhatsApp Business.

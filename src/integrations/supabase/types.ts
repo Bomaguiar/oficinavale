@@ -78,6 +78,8 @@ export type Database = {
       payments: {
         Row: {
           amount_cents: number
+          booking_date: string | null
+          calendar_event_id: string | null
           car: string | null
           created_at: string
           customer_email: string | null
@@ -99,6 +101,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount_cents: number
+          booking_date?: string | null
+          calendar_event_id?: string | null
           car?: string | null
           created_at?: string
           customer_email?: string | null
@@ -119,6 +123,8 @@ export type Database = {
         }
         Update: {
           amount_cents?: number
+          booking_date?: string | null
+          calendar_event_id?: string | null
           car?: string | null
           created_at?: string
           customer_email?: string | null
@@ -213,6 +219,7 @@ export type Database = {
           customer_id: string
           id: string
           notes: string | null
+          payment_id: string | null
           photos: string[]
           plate: string | null
           price: number | null
@@ -227,6 +234,7 @@ export type Database = {
           customer_id: string
           id?: string
           notes?: string | null
+          payment_id?: string | null
           photos?: string[]
           plate?: string | null
           price?: number | null
@@ -240,6 +248,7 @@ export type Database = {
           customer_id?: string
           id?: string
           notes?: string | null
+          payment_id?: string | null
           photos?: string[]
           plate?: string | null
           price?: number | null
@@ -253,6 +262,13 @@ export type Database = {
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_records_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "payments"
             referencedColumns: ["id"]
           },
         ]

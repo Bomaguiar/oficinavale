@@ -46,7 +46,7 @@ export const Route = createFileRoute("/api/booking")({
           const status = result.error === "missing_keys" || result.error === "calendar_error" ? 500 : 200;
           return Response.json({ ok: false, error: result.error, availableSlots: result.availableSlots }, { status });
         }
-        return Response.json({ ok: true, eventCreated: result.eventCreated });
+        return Response.json({ ok: true, eventCreated: result.eventCreated, eventId: result.eventId });
       },
     },
   },

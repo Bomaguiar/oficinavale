@@ -1,7 +1,8 @@
 import { createStripeClient, type StripeEnv, type WebhookSession } from "@/lib/stripe.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { isWeekendOrHoliday, loadVanRate, TIER_INFO, type VanTier } from "@/lib/booking.server";
+import { isWeekendOrHoliday, loadVanRate, markCalendarBookingPaid, TIER_INFO, type VanTier } from "@/lib/booking.server";
 import { paidNoticeEmail } from "@/lib/payment-notice";
+import { serviceHistoryFromPayment, type PaymentKind } from "@/lib/post-payment";
 import { fixedTotalCents, vanRentalCents, type ExtraKmOption } from "@/lib/payment-amounts";
 
 // In-person services; prices on the site already include IVA.
@@ -9,7 +10,7 @@ const TAX_SERVICES = "txcd_20030000";
 // A refundable deposit is not a sale.
 const TAX_NONTAXABLE = "txcd_00000000";
 
-export type PaymentKind = "van_deposit" | "van_rental" | "service" | "invoice";
+export type { PaymentKind } from "@/lib/post-payment";
 
 export type BookingPaymentInput =
   | {
@@ -148,20 +149,53 @@ export async function openCheckout(opts: {
   return session.client_secret;
 }
 
-/** Marks the payment paid once the provider says the money is in. Safe to call twice. */
+/** Marks the payment paid once the provider says the money is in. All follow-up actions are retry-safe. */
 export async function settleSession(session: WebhookSession, env: StripeEnv): Promise<void> {
   const paymentId = session.metadata?.["paymentId"];
-  if (!paymentId) return;
-  if (session.payment_status === "unpaid") return;
-  // Returns a row only for the call that actually flips it to paid, so the notice goes out once.
-  const { data: row } = await supabaseAdmin
+  if (!paymentId || session.payment_status === "unpaid") return;
+  const columns = "id,user_id,kind,invoice_number,description,amount_cents,customer_name,customer_email,car,plate,calendar_event_id,booking_date,paid_at";
+  // Only this call newly flips the row to paid, so the owner notice is sent once.
+  const { data: flipped } = await supabaseAdmin
     .from("payments")
     .update({ status: "paid", paid_at: new Date().toISOString(), environment: env, stripe_session_id: session.id })
     .eq("id", paymentId)
     .neq("status", "paid")
-    .select("id,user_id,invoice_number,description,amount_cents,customer_name,customer_email,plate")
+    .select(columns)
     .maybeSingle();
+  // A webhook retry still retries the history/calendar follow-ups if their first attempt failed.
+  const row = flipped ?? (await supabaseAdmin
+    .from("payments")
+    .select(columns)
+    .eq("id", paymentId)
+    .eq("status", "paid")
+    .maybeSingle()).data;
   if (!row) return;
+
+  const followUps: Promise<void>[] = [];
+  const history = serviceHistoryFromPayment({
+    ...row,
+    paid_at: row.paid_at ?? new Date().toISOString(),
+  });
+  if (history) {
+    followUps.push((async () => {
+      const { error } = await supabaseAdmin.from("service_records").insert(history);
+      // The unique payment_id makes a retried confirmation a no-op.
+      if (error && error.code !== "23505") throw error;
+    })());
+  }
+  if (row.calendar_event_id && (row.kind === "service" || row.kind === "van_rental" || row.kind === "van_deposit")) {
+    followUps.push(markCalendarBookingPaid({
+      eventId: row.calendar_event_id,
+      paymentId: row.id,
+      kind: row.kind,
+      invoiceNumber: row.invoice_number,
+    }));
+  }
+  const results = await Promise.allSettled(followUps);
+  for (const result of results) {
+    if (result.status === "rejected") console.error("Post-payment follow-up failed", result.reason);
+  }
+  if (!flipped) return;
 
   let name = row.customer_name;
   let email = row.customer_email;

@@ -166,7 +166,7 @@ export function BookingModal({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [done, setDone] = useState<
     | null
-    | { type: "calendar"; date: string; time: string; link: string }
+    | { type: "calendar"; date: string; time: string; link: string; eventId: string }
     | { type: "whatsapp"; link: string }
   >(null);
   const [submitting, setSubmitting] = useState(false);
@@ -271,7 +271,7 @@ export function BookingModal({
           dateLabel: formatDateLong(date),
         }),
       });
-      const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; eventId?: string } | null;
       if (data && data.ok === false && data.error === "slot_taken") {
         setSlotTaken(true);
         setSubmitting(false);
@@ -292,7 +292,7 @@ export function BookingModal({
           plate: form.plate.toUpperCase(),
         });
         setSubmitting(false);
-        setDone({ type: "calendar", date: formatDateLong(date), time, link });
+        setDone({ type: "calendar", date: formatDateLong(date), time, link, eventId: data.eventId ?? "" });
         if (typeof window !== "undefined") {
           window.open(link, "_blank", "noopener,noreferrer");
         }
@@ -372,6 +372,7 @@ export function BookingModal({
                           label={`Pagar agora (${formatCents(total)})`}
                           request={{
                             kind: "service",
+                            ...(done.eventId ? { calendarEventId: done.eventId } : {}),
                             services: selectedServices,
                             dateISO: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
                             time,

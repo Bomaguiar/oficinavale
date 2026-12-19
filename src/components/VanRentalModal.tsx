@@ -129,7 +129,7 @@ export function VanRentalModal({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [done, setDone] = useState<
     | null
-    | { type: "calendar"; price: number; deposit: number; vanLabel: string; docsLink: string }
+    | { type: "calendar"; price: number; deposit: number; vanLabel: string; docsLink: string; eventId: string }
     | { type: "whatsapp"; link: string }
   >(null);
   const [submitting, setSubmitting] = useState(false);
@@ -241,7 +241,7 @@ export function VanRentalModal({
         }),
       });
       const data = (await res.json().catch(() => null)) as
-        | { ok?: boolean; error?: string; price?: number; deposit?: number; vanLabel?: string }
+        | { ok?: boolean; error?: string; price?: number; deposit?: number; vanLabel?: string; eventId?: string }
         | null;
       if (data && data.ok === false && data.error === "slot_taken") {
         setSlotTaken(true);
@@ -270,6 +270,7 @@ export function VanRentalModal({
           deposit: data.deposit ?? tierInfo.deposit,
           vanLabel,
           docsLink,
+          eventId: data.eventId ?? "",
         });
         if (typeof window !== "undefined") {
           window.open(docsLink, "_blank", "noopener,noreferrer");
@@ -365,6 +366,7 @@ export function VanRentalModal({
                       label={kind === "van_deposit" ? `Pagar caução (${done.deposit}€)` : `Pagar aluguer (${done.price}€)`}
                       request={{
                         kind,
+                        ...(done.eventId ? { calendarEventId: done.eventId } : {}),
                         tier,
                         dateISO: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
                         startTime,
