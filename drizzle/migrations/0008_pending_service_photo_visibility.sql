@@ -1,0 +1,1 @@
+ALTER POLICY "Read service photos" ON storage.objects USING (bucket_id = 'service-photos' AND ((SELECT public.has_role((SELECT auth.uid()), 'admin')) OR EXISTS (SELECT 1 FROM public.service_records r WHERE r.customer_id = (SELECT auth.uid()) AND r.work_status = 'completed' AND storage.objects.name = ANY(r.photos))));

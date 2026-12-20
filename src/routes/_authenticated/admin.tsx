@@ -1,6 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { z } from "zod";
+import { zodValidator } from "@tanstack/zod-adapter";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { completedWorkUpdate } from "@/lib/service-work";
 import { supabase } from "@/integrations/supabase/client";
 import { useSignOut } from "@/lib/use-sign-out";
 import { useServerFn } from "@tanstack/react-start";
@@ -15,6 +19,7 @@ import { setInvoiceDelivery } from "@/lib/payments.functions";
 import { invoiceNumberLabel } from "@/lib/payment-notice";
 
 export const Route = createFileRoute("/_authenticated/admin")({
+  validateSearch: zodValidator(z.object({ tab: z.string().optional(), client: z.string().optional(), section: z.string().optional() })),
   head: () => ({
     meta: [
       { title: "Administração — Oficina Vale" },
@@ -35,7 +40,10 @@ const btn = "h-10 px-4 rounded-md bg-brand text-brand-foreground text-sm font-se
 function AdminPage() {
   const { user } = Route.useRouteContext();
   const signOut = useSignOut();
-  const [tab, setTab] = useState<"pacotes" | "carrinhas" | "clientes" | "pagamentos" | "galeria">("pacotes");
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const tab = search.tab ?? "pacotes";
+  const setTab = (tab: string) => navigate({ search: (prev) => ({ ...prev, tab }) });
   const role = useQuery({
     queryKey: ["is-admin", user.id],
     queryFn: async () => (await supabase.rpc("has_role", { _user_id: user.id, _role: "admin" })).data === true,
@@ -329,7 +337,11 @@ function VanRow({ r, onSave }: { r: { tier: string; rate_weekday: number; rate_w
 function Customers() {
   const { user } = Route.useRouteContext();
   const qc = useQueryClient();
-  const [selected, setSelected] = useState<string | null>(null);
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const selected = search.client ?? null;
+  const setSelected = (client: string | null) => navigate({ search: (prev) => ({ ...prev, client: client ?? undefined, section: "dados" }) });
+  const section = search.section ?? "dados";
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const emptyUser = { full_name: "", email: "", phone: "", password: "" };
@@ -358,7 +370,7 @@ function Customers() {
   const current = list.data?.find((c) => c.id === selected);
   return (
     <div className="grid gap-6 md:grid-cols-[280px_minmax(0,1fr)]">
-      <div className="space-y-2">
+      <div className="min-w-0 space-y-2">
         <button onClick={() => setAdding((v) => !v)} className={`${btn} w-full`}>{adding ? "Cancelar" : "+ Novo utilizador"}</button>
         {adding && (
           <form onSubmit={(e) => { e.preventDefault(); create.mutate(); }} className="rounded-lg border border-border p-3 space-y-2">
@@ -373,31 +385,50 @@ function Customers() {
         )}
         <input placeholder="Procurar cliente" className={field} value={q} onChange={(e) => setQ(e.target.value)} />
         <p className="text-xs text-muted-foreground">{list.data?.length ?? 0} clientes</p>
+        <div className="max-h-64 md:max-h-[65vh] overflow-y-auto space-y-2 pr-1" aria-label="Lista de clientes">
         {filtered.map((c) => (
           <button key={c.id} onClick={() => setSelected(c.id)} className={`w-full text-left rounded-md border px-3 py-2 ${selected === c.id ? "border-brand bg-brand/10" : "border-border"}`}>
             <div className="text-sm font-medium text-foreground truncate">{c.full_name || "(sem nome)"}</div>
             <div className="text-xs text-muted-foreground truncate">{c.email}{c.phone ? ` · ${c.phone}` : ""}</div>
           </button>
         ))}
+        </div>
       </div>
-      <div>
+      <div className="min-w-0">
         {current ? (
           <>
-            <CustomerVehicles key={`cars-${current.id}`} customerId={current.id} />
-            <CustomerRecords key={`records-${current.id}`} id={current.id} name={current.full_name || current.email || ""} />
-            <CustomerInvoices key={`invoices-${current.id}`} id={current.id} customer={current} />
-            {current.id !== user.id && (
-              <div className="mt-8 border-t border-border pt-4">
-                {remove.isError && <p className="mb-2 text-sm text-destructive">{remove.error.message}</p>}
-                <button
-                  disabled={remove.isPending}
-                  onClick={() => { if (confirm(`Apagar a conta de "${current.full_name || current.email}"? O histórico de serviços deste cliente também é apagado e não pode ser recuperado.`)) remove.mutate(current.id); }}
-                  className="h-10 px-4 rounded-md border border-destructive text-destructive text-sm font-semibold disabled:opacity-60"
-                >
-                  {remove.isPending ? "A apagar…" : "Apagar utilizador"}
-                </button>
-              </div>
-            )}
+            <div className="mb-5 border-b border-border pb-4">
+              <h2 className="text-xl font-semibold text-foreground break-words">{current.full_name || current.email || "Cliente"}</h2>
+              <p className="mt-1 text-sm text-muted-foreground break-words">{current.email}{current.phone ? ` · ${current.phone}` : ""}</p>
+            </div>
+            <Tabs value={section} onValueChange={(section) => navigate({ search: (prev) => ({ ...prev, section }) })}>
+              <TabsList aria-label="Informações do cliente" className="grid h-auto w-full grid-cols-2 gap-1 bg-surface p-1 sm:grid-cols-3">
+                <TabsTrigger value="dados">Dados do cliente</TabsTrigger>
+                <TabsTrigger value="carros">Carros</TabsTrigger>
+                <TabsTrigger value="historico">Serviços realizados</TabsTrigger>
+                <TabsTrigger value="pendentes">Serviços pendentes</TabsTrigger>
+                <TabsTrigger value="faturas">Faturas</TabsTrigger>
+              </TabsList>
+              <TabsContent value="dados" className="mt-5">
+                <dl className="grid gap-5 rounded-lg border border-border p-5 sm:grid-cols-2">
+                  <div><dt className="text-xs text-muted-foreground">Nome</dt><dd className="mt-1 text-sm">{current.full_name || "Não indicado"}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Telefone</dt><dd className="mt-1 text-sm">{current.phone || "Não indicado"}</dd></div>
+                  <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Email</dt><dd className="mt-1 break-words text-sm">{current.email || "Não indicado"}</dd></div>
+                </dl>
+                {current.id !== user.id && (
+                  <details className="mt-8 border-t border-border pt-4">
+                    <summary className="cursor-pointer text-sm text-muted-foreground">Gestão da conta</summary>
+                    <p className="my-3 text-xs text-muted-foreground">Apagar a conta também apaga o histórico deste cliente. Esta ação não pode ser recuperada.</p>
+                    {remove.isError && <p role="alert" className="mb-2 text-sm text-destructive">{remove.error.message}</p>}
+                    <button disabled={remove.isPending} onClick={() => { if (confirm(`Apagar a conta de "${current.full_name || current.email}"? O histórico de serviços deste cliente também é apagado e não pode ser recuperado.`)) remove.mutate(current.id); }} className="h-10 px-4 rounded-md border border-destructive text-destructive text-sm font-semibold disabled:opacity-60">{remove.isPending ? "A apagar…" : "Apagar utilizador"}</button>
+                  </details>
+                )}
+              </TabsContent>
+              <TabsContent value="carros" className="mt-5"><CustomerVehicles key={`cars-${current.id}`} customerId={current.id} /></TabsContent>
+              <TabsContent value="historico" className="mt-5"><CustomerRecords key={`records-${current.id}`} id={current.id} status="completed" /></TabsContent>
+              <TabsContent value="pendentes" className="mt-5"><CustomerRecords key={`pending-${current.id}`} id={current.id} status="pending" /></TabsContent>
+              <TabsContent value="faturas" className="mt-5"><CustomerInvoices key={`invoices-${current.id}`} id={current.id} customer={current} /></TabsContent>
+            </Tabs>
           </>
         ) : <p className="text-sm text-muted-foreground">Escolha um cliente para ver e registar serviços.</p>}
       </div>
@@ -405,7 +436,7 @@ function Customers() {
   );
 }
 
-function CustomerRecords({ id, name }: { id: string; name: string }) {
+function CustomerRecords({ id, status }: { id: string; status: "pending" | "completed" }) {
   const qc = useQueryClient();
   const empty = { car: "", plate: "", service: "", sku: "", service_date: new Date().toISOString().slice(0, 10), price: "", notes: "" };
   const [f, setF] = useState(empty);
@@ -419,8 +450,12 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
     queryFn: async () => (await supabase.from("service_packages").select("id,sku,name,price_label,note,sort_order,active").order("sort_order")).data ?? [],
   });
   const records = useQuery({
-    queryKey: ["records", id],
-    queryFn: async () => (await supabase.from("service_records").select("*").eq("customer_id", id).order("service_date", { ascending: false })).data ?? [],
+    queryKey: ["records", id, status],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("service_records").select("*").eq("customer_id", id).eq("work_status", status).order("service_date", { ascending: status === "pending" }).order("id");
+      if (error) throw error;
+      return data ?? [];
+    },
   });
   const add = useMutation({
     mutationFn: async () => {
@@ -430,7 +465,7 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
       qc.invalidateQueries({ queryKey: ["customer-vehicles", id] });
       const photos = await uploadPhotos("service-photos", id, files);
       const { error } = await supabase.from("service_records").insert({
-        photos,
+        photos, work_status: status,
         customer_id: id, car: vehicle.name, plate: vehicle.plate || null, service: f.service, sku: f.sku || null, service_date: f.service_date,
         price: f.price ? Number(f.price.replace(",", ".")) : null, notes: f.notes || null,
       });
@@ -453,6 +488,13 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
     },
     onSuccess: () => { setEditingId(null); setEditNotes(""); qc.invalidateQueries({ queryKey: ["records", id] }); },
   });
+  const complete = useMutation({
+    mutationFn: async (rid: string) => {
+      const { error } = await supabase.from("service_records").update(completedWorkUpdate(new Date())).eq("id", rid).eq("customer_id", id).eq("work_status", "pending").select("id").single();
+      if (error) throw new Error("Não foi possível concluir o serviço. Atualize a página e tente novamente.");
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["records", id] }),
+  });
   const del = useMutation({
     mutationFn: async (r: { id: string; photos: string[] }) => {
       const { error } = await supabase.from("service_records").delete().eq("id", r.id);
@@ -463,8 +505,11 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
   });
   return (
     <div>
-      <h2 className="text-xl font-semibold text-foreground">{name}</h2>
-      <form onSubmit={(e) => { e.preventDefault(); add.mutate(); }} className="mt-4 rounded-lg border border-border p-4 grid gap-2 sm:grid-cols-2">
+      <h3 className="text-lg font-semibold text-foreground">{status === "pending" ? "Serviços pendentes" : "Serviços realizados"}</h3>
+      <p className="mt-1 text-sm text-muted-foreground">{status === "pending" ? "Registe o trabalho previsto. Quando estiver feito, marque-o como concluído para o mover para o histórico." : "Consulte o histórico ou registe um serviço já realizado."}</p>
+      <details className="mt-4 rounded-lg border border-border" key={status}>
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-brand">{status === "pending" ? "+ Adicionar serviço pendente" : "+ Registar serviço realizado"}</summary>
+      <form onSubmit={(e) => { e.preventDefault(); add.mutate(); }} className="border-t border-border p-4 grid gap-2 sm:grid-cols-2">
         <select aria-label="Carro do serviço" className={`${field} sm:col-span-2`} value={vehicleId} onChange={(e) => {
           const car = cars.data?.find((c) => c.id === e.target.value);
           setVehicleId(e.target.value);
@@ -476,23 +521,27 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
         <input required placeholder="Carro (ex.: Renault Clio)" className={field} value={f.car} onChange={(e) => { setVehicleId(""); setF({ ...f, car: e.target.value }); }} />
         <input placeholder="Matrícula" className={field} value={f.plate} onChange={(e) => { setVehicleId(""); setF({ ...f, plate: e.target.value }); }} />
         <p className="text-xs text-muted-foreground sm:col-span-2">Os dados do carro ficam guardados ao registar o serviço.</p>
-        <select required aria-label="Serviço feito" className={field} value={f.sku} onChange={(e) => { const k = pkgs.data?.find((x) => x.sku === e.target.value); setF({ ...f, sku: e.target.value, service: k?.name ?? "", price: suggestedInvoiceAmount(k?.price_label ?? "") }); }}>
+        <select required aria-label={status === "pending" ? "Serviço pendente" : "Serviço feito"} className={field} value={f.sku} onChange={(e) => { const k = pkgs.data?.find((x) => x.sku === e.target.value); setF({ ...f, sku: e.target.value, service: k?.name ?? "", price: suggestedInvoiceAmount(k?.price_label ?? "") }); }}>
           <option value="">Escolha o serviço…</option>
           {pkgs.data?.filter((x) => x.sku).map((x) => <option key={x.id} value={x.sku!}>{x.sku} — {x.name} · {x.price_label}</option>)}
         </select>
-        <input type="date" required className={field} value={f.service_date} onChange={(e) => setF({ ...f, service_date: e.target.value })} />
+        <input type="date" aria-label={status === "pending" ? "Data prevista" : "Data do serviço"} required className={field} value={f.service_date} onChange={(e) => setF({ ...f, service_date: e.target.value })} />
         <input placeholder="Preço €" inputMode="decimal" className={field} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />
         <textarea aria-label="Notas" placeholder="Notas (pode usar várias linhas)" rows={4} className={`${field} h-auto py-2 sm:col-span-2`} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
         <label className="text-xs text-muted-foreground sm:col-span-2">Fotos (opcional){files.length ? ` · ${files.length} escolhida(s)` : ""}
           <input aria-label="Fotos do serviço" type="file" accept="image/*" multiple className="mt-1 block w-full text-sm text-foreground" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} key={records.data?.length ?? 0} />
         </label>
-        <button disabled={add.isPending} className={`${btn} sm:col-span-2`}>Registar serviço</button>
+        <button disabled={add.isPending} className={`${btn} sm:col-span-2`}>{status === "pending" ? "Guardar serviço pendente" : "Registar serviço"}</button>
       </form>
+      </details>
+      {complete.isError && <p role="alert" className="mt-2 text-sm text-destructive">{complete.error.message}</p>}
+      {records.isError && <p role="alert" className="mt-2 text-sm text-destructive">Não foi possível carregar os serviços. <button onClick={() => records.refetch()} className="text-brand">Tentar novamente</button></p>}
+      {records.isLoading && <p className="mt-4 text-sm text-muted-foreground">A carregar serviços…</p>}
       {add.isError && <p role="alert" className="mt-2 text-sm text-destructive">{add.error.message}</p>}
       {addPhotos.isError && <p role="alert" className="mt-2 text-sm text-destructive">{addPhotos.error.message}</p>}
       {edit.isError && <p role="alert" className="mt-2 text-sm text-destructive">{edit.error.message}</p>}
       <div className="mt-4 space-y-2">
-        {records.data?.length === 0 && <p className="text-sm text-muted-foreground">Sem serviços registados.</p>}
+        {records.data?.length === 0 && <p className="text-sm text-muted-foreground">{status === "pending" ? "Sem serviços pendentes para este cliente." : "Sem serviços realizados."}</p>}
         {records.data?.map((r) => (
           <div key={r.id} className="rounded-md border border-border p-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
             <div className="min-w-0">
@@ -519,7 +568,8 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
                 </>
               )}
             </div>
-            <div className="flex items-start gap-3">
+            <div className="flex flex-col items-end gap-3">
+              {status === "pending" && <button disabled={complete.isPending || editingId === r.id} onClick={() => { if (confirm("Marcar este serviço como concluído hoje? Será movido para Serviços realizados.")) complete.mutate(r.id); }} className="text-xs font-semibold text-brand disabled:opacity-40">Marcar concluído</button>}
               {editingId !== r.id && <button aria-label={`Editar notas de ${r.service}`} onClick={() => { setEditingId(r.id); setEditNotes(r.notes ?? ""); }} className="text-xs font-semibold text-brand hover:text-foreground">Editar</button>}
               <button disabled={editingId === r.id} onClick={() => { if (confirm("Apagar este registo?")) del.mutate({ id: r.id, photos: r.photos }); }} className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-40">Apagar</button>
             </div>

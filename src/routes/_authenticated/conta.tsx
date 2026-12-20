@@ -40,7 +40,7 @@ function ContaPage() {
   const records = useQuery({
     queryKey: ["records", user.id],
     queryFn: async () => {
-      const { data, error } = await supabase.from("service_records").select("*").eq("customer_id", user.id).order("service_date", { ascending: false });
+      const { data, error } = await supabase.from("service_records").select("*").eq("customer_id", user.id).eq("work_status", "completed").order("service_date", { ascending: false });
       if (error) throw error;
       return data;
     },

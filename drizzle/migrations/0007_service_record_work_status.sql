@@ -1,0 +1,3 @@
+ALTER TABLE public.service_records ADD COLUMN work_status text NOT NULL DEFAULT 'completed' CHECK (work_status IN ('pending','completed'));
+CREATE INDEX service_records_customer_work_date_idx ON public.service_records(customer_id, work_status, service_date DESC, id);
+ALTER POLICY "View records" ON public.service_records USING ((customer_id = (SELECT auth.uid()) AND work_status = 'completed') OR (SELECT public.has_role((SELECT auth.uid()), 'admin')));

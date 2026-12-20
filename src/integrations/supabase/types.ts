@@ -226,6 +226,7 @@ export type Database = {
           service: string
           service_date: string
           sku: string | null
+          work_status: string
         }
         ComputedFields: never
         Insert: {
@@ -241,6 +242,7 @@ export type Database = {
           service: string
           service_date?: string
           sku?: string | null
+          work_status?: string
         }
         Update: {
           car?: string
@@ -255,6 +257,7 @@ export type Database = {
           service?: string
           service_date?: string
           sku?: string | null
+          work_status?: string
         }
         Relationships: [
           {

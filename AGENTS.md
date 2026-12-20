@@ -10,3 +10,5 @@
 - Uploaded photos live in private buckets (`service-photos/<customer_id>/…`, `gallery/…`) and are shown through signed URLs (RecordPhotos.tsx helpers). Public Instagram photos imported with the owner's permission use permanent Lovable CDN asset pointers in instagram-photos.ts. Why: uploads retain scoped access while imported public posts do not depend on expiring Instagram links.
 - Gallery files are readable in storage only by admins; the public carousel gets signed URLs from getGalleryPhotos (gallery.functions.ts), limited to rows in gallery_photos. Why: no storage rule may let anonymous callers read a whole bucket.
 - Invoice delivery (delivered_via) is changed only through setInvoiceDelivery, which checks the admin role and updates just the delivery fields; the paid notice is sent from settleSession. Why: `payments` has no client update policy.
+
+- Pending work uses service_records.work_status; completion updates the same row and customer history reads completed rows only. Why: planned work must not appear as finished or create duplicate history.

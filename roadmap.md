@@ -17,3 +17,6 @@
 - [x] Add paid garage services and invoices to the signed-in customer's service history automatically, without duplicates.
 - [x] Link booking payments to their calendar event and show service/rental/deposit as paid after settlement.
 - [ ] Avisos por WhatsApp: o dono escolheu só email por agora; precisa de ligar uma conta WhatsApp Business.
+
+- [x] Reorganize Clientes into subtabs and verify mobile/desktop navigation.
+- [x] Add admin-entered pending services and verify completion moves them into history.
