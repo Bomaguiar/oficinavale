@@ -9,6 +9,7 @@
 - [x] Save customer cars and reuse them in service records and invoices; verify persistence and customer access.
 
 - [x] Notas de serviço com quebras de linha e fotos.
+- [x] Editar e acrescentar comentários aos serviços já registados no histórico do cliente.
 - [x] Carrossel de fotos do Instagram na página principal, carregadas no admin (Galeria).
 - [x] Pagamentos: nº de fatura, nome e matrícula do cliente, estado de entrega (mão/digital).
 - [x] Aviso por email à oficina quando um pagamento é feito (nome, matrícula, nº de fatura).

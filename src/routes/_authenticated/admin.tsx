@@ -411,6 +411,8 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
   const [f, setF] = useState(empty);
   const [vehicleId, setVehicleId] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editNotes, setEditNotes] = useState("");
   const cars = useCustomerVehicles(id);
   const pkgs = useQuery({
     queryKey: ["admin-packages"],
@@ -443,6 +445,13 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
       if (error) throw new Error("Não foi possível guardar as fotos.");
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["records", id] }),
+  });
+  const edit = useMutation({
+    mutationFn: async (rid: string) => {
+      const { error } = await supabase.from("service_records").update({ notes: editNotes.trim() || null }).eq("id", rid);
+      if (error) throw new Error("Não foi possível guardar as notas.");
+    },
+    onSuccess: () => { setEditingId(null); setEditNotes(""); qc.invalidateQueries({ queryKey: ["records", id] }); },
   });
   const del = useMutation({
     mutationFn: async (r: { id: string; photos: string[] }) => {
@@ -481,6 +490,7 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
       </form>
       {add.isError && <p role="alert" className="mt-2 text-sm text-destructive">{add.error.message}</p>}
       {addPhotos.isError && <p role="alert" className="mt-2 text-sm text-destructive">{addPhotos.error.message}</p>}
+      {edit.isError && <p role="alert" className="mt-2 text-sm text-destructive">{edit.error.message}</p>}
       <div className="mt-4 space-y-2">
         {records.data?.length === 0 && <p className="text-sm text-muted-foreground">Sem serviços registados.</p>}
         {records.data?.map((r) => (
@@ -488,14 +498,31 @@ function CustomerRecords({ id, name }: { id: string; name: string }) {
             <div className="min-w-0">
               <div className="text-sm font-medium text-foreground">{r.sku && <span className="font-mono text-xs text-muted-foreground mr-2">{r.sku}</span>}{r.service}</div>
               <div className="text-xs text-muted-foreground">{new Date(r.service_date).toLocaleDateString("pt-PT")} · {r.car}{r.plate ? ` · ${r.plate}` : ""}{r.price != null ? ` · ${Number(r.price).toFixed(2)} €` : ""}</div>
-              {r.notes && <div className="whitespace-pre-line text-xs text-muted-foreground mt-1">{r.notes}</div>}
-              <RecordPhotos paths={r.photos} />
-              <label className="mt-2 inline-block cursor-pointer text-xs font-semibold text-brand">+ Adicionar fotos
-                <input aria-label="Adicionar fotos ao serviço" type="file" accept="image/*" multiple className="sr-only" disabled={addPhotos.isPending}
-                  onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) addPhotos.mutate({ rid: r.id, existing: r.photos, files: fs }); }} />
-              </label>
+              {editingId === r.id ? (
+                <div className="mt-3 space-y-2">
+                  <label className="block text-xs text-muted-foreground">Notas do serviço
+                    <textarea autoFocus aria-label={`Notas do serviço ${r.service}`} placeholder="Adicione comentários (pode usar várias linhas)" rows={5} className={`${field} mt-1 h-auto py-2`} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <button disabled={edit.isPending} onClick={() => edit.mutate(r.id)} className={btn}>{edit.isPending ? "A guardar…" : "Guardar notas"}</button>
+                    <button disabled={edit.isPending} onClick={() => { setEditingId(null); setEditNotes(""); }} className="h-10 px-4 rounded-md border border-border text-sm text-muted-foreground hover:text-foreground">Cancelar</button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {r.notes && <div className="whitespace-pre-line text-xs text-muted-foreground mt-1">{r.notes}</div>}
+                  <RecordPhotos paths={r.photos} />
+                  <label className="mt-2 inline-block cursor-pointer text-xs font-semibold text-brand">+ Adicionar fotos
+                    <input aria-label="Adicionar fotos ao serviço" type="file" accept="image/*" multiple className="sr-only" disabled={addPhotos.isPending}
+                      onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) addPhotos.mutate({ rid: r.id, existing: r.photos, files: fs }); }} />
+                  </label>
+                </>
+              )}
             </div>
-            <button onClick={() => { if (confirm("Apagar este registo?")) del.mutate({ id: r.id, photos: r.photos }); }} className="text-xs text-muted-foreground hover:text-foreground">Apagar</button>
+            <div className="flex items-start gap-3">
+              {editingId !== r.id && <button aria-label={`Editar notas de ${r.service}`} onClick={() => { setEditingId(r.id); setEditNotes(r.notes ?? ""); }} className="text-xs font-semibold text-brand hover:text-foreground">Editar</button>}
+              <button disabled={editingId === r.id} onClick={() => { if (confirm("Apagar este registo?")) del.mutate({ id: r.id, photos: r.photos }); }} className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-40">Apagar</button>
+            </div>
           </div>
         ))}
       </div>
