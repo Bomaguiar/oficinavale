@@ -70,7 +70,7 @@ function AdminPage() {
           <button onClick={signOut} className="text-sm text-muted-foreground hover:text-foreground">Sair</button>
         </div>
         <h1 className="mt-4 text-3xl font-bold text-foreground">Administração</h1>
-        <div className="mt-6 flex gap-1 overflow-x-auto border-b border-border">
+        <div className="mt-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {(["dashboard", "pacotes", "carrinhas", "clientes", "pagamentos", "galeria"] as const).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={`shrink-0 px-4 py-2 text-sm font-medium capitalize border-b-2 -mb-px ${tab === t ? "border-brand text-foreground" : "border-transparent text-muted-foreground"}`}>
               {t === "dashboard" ? "Visão geral" : t === "pacotes" ? "Pacotes" : t === "carrinhas" ? "Carrinhas" : t === "clientes" ? "Clientes" : t === "pagamentos" ? "Pagamentos" : "Galeria"}
