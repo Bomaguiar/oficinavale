@@ -1,0 +1,1 @@
+DO $$ DECLARE definition text; BEGIN SELECT pg_get_functiondef('public.garage_dashboard()'::regprocedure) INTO definition; EXECUTE replace(definition, 'environment=''production''', 'environment=''live'''); END $$;

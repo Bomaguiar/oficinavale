@@ -64,6 +64,20 @@
       "when": 1797794986439,
       "tag": "0008_pending_service_photo_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797795190293,
+      "tag": "0009_garage_owner_dashboard",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797795217339,
+      "tag": "0010_dashboard_live_payment_label",
+      "breakpoints": true
     }
   ]
 }

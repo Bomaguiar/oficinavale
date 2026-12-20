@@ -17,6 +17,7 @@ import { RecordPhotos, uploadPhotos } from "@/components/RecordPhotos";
 import { GalleryAdmin } from "@/components/GalleryAdmin";
 import { setInvoiceDelivery } from "@/lib/payments.functions";
 import { invoiceNumberLabel } from "@/lib/payment-notice";
+import { GarageDashboard } from "@/components/GarageDashboard";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   validateSearch: zodValidator(z.object({ tab: z.string().optional(), client: z.string().optional(), section: z.string().optional() })),
@@ -42,7 +43,7 @@ function AdminPage() {
   const signOut = useSignOut();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const tab = search.tab ?? "pacotes";
+  const tab = search.tab ?? "dashboard";
   const setTab = (tab: string) => navigate({ search: (prev) => ({ ...prev, tab }) });
   const role = useQuery({
     queryKey: ["is-admin", user.id],
@@ -70,13 +71,14 @@ function AdminPage() {
         </div>
         <h1 className="mt-4 text-3xl font-bold text-foreground">Administração</h1>
         <div className="mt-6 flex gap-1 overflow-x-auto border-b border-border">
-          {(["pacotes", "carrinhas", "clientes", "pagamentos", "galeria"] as const).map((t) => (
+          {(["dashboard", "pacotes", "carrinhas", "clientes", "pagamentos", "galeria"] as const).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={`shrink-0 px-4 py-2 text-sm font-medium capitalize border-b-2 -mb-px ${tab === t ? "border-brand text-foreground" : "border-transparent text-muted-foreground"}`}>
-              {t === "pacotes" ? "Pacotes" : t === "carrinhas" ? "Carrinhas" : t === "clientes" ? "Clientes" : t === "pagamentos" ? "Pagamentos" : "Galeria"}
+              {t === "dashboard" ? "Visão geral" : t === "pacotes" ? "Pacotes" : t === "carrinhas" ? "Carrinhas" : t === "clientes" ? "Clientes" : t === "pagamentos" ? "Pagamentos" : "Galeria"}
             </button>
           ))}
         </div>
         <div className="mt-6">
+          {tab === "dashboard" && <GarageDashboard />}
           {tab === "pacotes" && <Packages />}
           {tab === "carrinhas" && <VanRates />}
           {tab === "clientes" && <Customers />}
@@ -148,7 +150,7 @@ function Payments() {
   );
 }
 
-function CustomerInvoices({ id, customer }: { id: string; customer: { full_name: string | null; email: string | null; phone: string | null } }) {
+function CustomerInvoices({ id, customer, mode }: { id: string; mode: "list" | "create"; customer: { full_name: string | null; email: string | null; phone: string | null } }) {
   const qc = useQueryClient();
   const [description, setDescription] = useState("");
   const [vehicleId, setVehicleId] = useState("");
@@ -163,9 +165,14 @@ function CustomerInvoices({ id, customer }: { id: string; customer: { full_name:
   const updateLine = (index: number, patch: Partial<InvoiceLine>) => setLines((current) => current.map((line, i) => i === index ? { ...line, ...patch } : line));
   const list = useQuery({
     queryKey: ["admin-invoices", id],
-    queryFn: async () => (await supabase.from("payments").select("id,kind,description,amount_cents,status,environment,created_at,invoice_number,delivered_via").eq("user_id", id).order("created_at", { ascending: false })).data ?? [],
+    enabled: mode === "list",
+    queryFn: async () => {
+      const { data, error } = await supabase.from("payments").select("id,kind,description,amount_cents,status,environment,created_at,invoice_number,delivered_via").eq("user_id", id).eq("kind", "invoice").order("created_at", { ascending: false });
+      if (error) throw new Error("Não foi possível carregar as faturas.");
+      return data ?? [];
+    },
   });
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["admin-invoices", id] }); qc.invalidateQueries({ queryKey: ["admin-payments"] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["garage-dashboard"] }); qc.invalidateQueries({ queryKey: ["admin-invoices", id] }); qc.invalidateQueries({ queryKey: ["admin-payments"] }); };
   const add = useMutation({
     mutationFn: async () => {
       const cents = invoiceTotalCents(lines);
@@ -183,7 +190,8 @@ function CustomerInvoices({ id, customer }: { id: string; customer: { full_name:
   });
   return (
     <div className="mt-8">
-      <h3 className="text-lg font-semibold text-foreground">Faturas para pagar online</h3>
+      <h3 className="text-lg font-semibold text-foreground">{mode === "create" ? "Criar fatura" : "Faturas emitidas"}</h3>
+      {mode === "create" && <>
       <form onSubmit={(e) => { e.preventDefault(); add.mutate(); }} className="mt-3 rounded-lg border border-border p-4 space-y-3">
         <input aria-label="Descrição da fatura" placeholder="Descrição opcional (ex.: Renault Clio 12-AB-34)" className={field} value={description} onChange={(e) => setDescription(e.target.value)} />
         <select aria-label="Carro da fatura" className={field} value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
@@ -219,7 +227,14 @@ function CustomerInvoices({ id, customer }: { id: string; customer: { full_name:
       </form>
       {add.isError && <p className="mt-2 text-sm text-destructive">{add.error.message}</p>}
       <p className="mt-2 text-xs text-muted-foreground">O cliente vê a fatura na Área cliente e paga com cartão ou MB WAY.</p>
-      <div className="mt-3 space-y-2">
+      {add.isSuccess && <p role="status" className="mt-2 text-sm text-brand">Fatura criada. Consulte-a no separador Faturas.</p>}
+      </>}
+      {mode === "list" && <div className="mt-3 space-y-2">
+        <p className="text-xs text-muted-foreground">Faturas já criadas, pagas ou por pagar. Para emitir uma nova, use Criar fatura.</p>
+        {list.isPending && <p className="text-sm text-muted-foreground">A carregar faturas…</p>}
+        {list.isError && <p role="alert" className="text-sm text-destructive">{list.error.message}</p>}
+        {list.data?.length === 0 && <p className="text-sm text-muted-foreground">Sem faturas emitidas para este cliente.</p>}
+        {del.isError && <p role="alert" className="text-sm text-destructive">Não foi possível apagar a fatura.</p>}
         {list.data?.map((p) => (
           <div key={p.id} className="rounded-md border border-border p-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center">
             <div className="min-w-0">
@@ -233,7 +248,7 @@ function CustomerInvoices({ id, customer }: { id: string; customer: { full_name:
             </div>
           </div>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -408,6 +423,7 @@ function Customers() {
                 <TabsTrigger value="historico">Serviços realizados</TabsTrigger>
                 <TabsTrigger value="pendentes">Serviços pendentes</TabsTrigger>
                 <TabsTrigger value="faturas">Faturas</TabsTrigger>
+                <TabsTrigger value="criar-fatura">Criar fatura</TabsTrigger>
               </TabsList>
               <TabsContent value="dados" className="mt-5">
                 <dl className="grid gap-5 rounded-lg border border-border p-5 sm:grid-cols-2">
@@ -427,7 +443,8 @@ function Customers() {
               <TabsContent value="carros" className="mt-5"><CustomerVehicles key={`cars-${current.id}`} customerId={current.id} /></TabsContent>
               <TabsContent value="historico" className="mt-5"><CustomerRecords key={`records-${current.id}`} id={current.id} status="completed" /></TabsContent>
               <TabsContent value="pendentes" className="mt-5"><CustomerRecords key={`pending-${current.id}`} id={current.id} status="pending" /></TabsContent>
-              <TabsContent value="faturas" className="mt-5"><CustomerInvoices key={`invoices-${current.id}`} id={current.id} customer={current} /></TabsContent>
+              <TabsContent value="faturas" className="mt-5"><CustomerInvoices key={`invoices-${current.id}`} id={current.id} customer={current} mode="list" /></TabsContent>
+              <TabsContent value="criar-fatura" className="mt-5"><CustomerInvoices key={`new-invoice-${current.id}`} id={current.id} customer={current} mode="create" /></TabsContent>
             </Tabs>
           </>
         ) : <p className="text-sm text-muted-foreground">Escolha um cliente para ver e registar serviços.</p>}
@@ -479,7 +496,7 @@ function CustomerRecords({ id, status }: { id: string; status: "pending" | "comp
       const { error } = await supabase.from("service_records").update({ photos: [...v.existing, ...photos] }).eq("id", v.rid);
       if (error) throw new Error("Não foi possível guardar as fotos.");
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["records", id] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["records", id] }); qc.invalidateQueries({ queryKey: ["garage-dashboard"] }); },
   });
   const edit = useMutation({
     mutationFn: async (rid: string) => {
@@ -493,7 +510,7 @@ function CustomerRecords({ id, status }: { id: string; status: "pending" | "comp
       const { error } = await supabase.from("service_records").update(completedWorkUpdate(new Date())).eq("id", rid).eq("customer_id", id).eq("work_status", "pending").select("id").single();
       if (error) throw new Error("Não foi possível concluir o serviço. Atualize a página e tente novamente.");
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["records", id] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["records", id] }); qc.invalidateQueries({ queryKey: ["garage-dashboard"] }); },
   });
   const del = useMutation({
     mutationFn: async (r: { id: string; photos: string[] }) => {
@@ -501,7 +518,7 @@ function CustomerRecords({ id, status }: { id: string; status: "pending" | "comp
       if (error) throw error;
       if (r.photos.length) await supabase.storage.from("service-photos").remove(r.photos);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["records", id] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["records", id] }); qc.invalidateQueries({ queryKey: ["garage-dashboard"] }); },
   });
   return (
     <div>

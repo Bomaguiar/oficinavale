@@ -20,3 +20,6 @@
 
 - [x] Reorganize Clientes into subtabs and verify mobile/desktop navigation.
 - [x] Add admin-entered pending services and verify completion moves them into history.
+
+- [x] Separate issued invoices from invoice creation in client subtabs.
+- [x] Add and verify owner dashboard with service, client and invoice metrics.
