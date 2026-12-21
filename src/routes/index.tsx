@@ -524,13 +524,12 @@ function Index() {
               Pessoas reais. Reparações honestas.
             </h2>
             <p className="mt-6 text-muted-foreground text-lg">
-              Somos uma oficina de bairro. Aqui não há surpresas na conta — explicamos o
-              problema, mostramos a peça, e só fazemos o que é preciso.
+              Bem vindo a oficina Vale, uma oficina onde nos destacamos pela honestidade e
+              profissionalismo e sempre com os melhores preços do mercado, tratamos do seu veículo
+              como fosse nosso, realizámos todos os serviços de manutenção automóvel automóvel.
             </p>
-            <p className="mt-4 text-muted-foreground">
-              Trabalhamos todas as marcas, com equipamento de diagnóstico atualizado e o cuidado de
-              quem trata do carro como se fosse o seu.
-            </p>
+            <p className="mt-4 text-muted-foreground">Localidade Corroios</p>
+            <p className="mt-4 text-muted-foreground">Uma excelente semana para todos</p>
             <button
               onClick={() => openBooking()}
               className="mt-8 inline-flex items-center gap-2 rounded-xl bg-brand text-brand-foreground px-6 py-3.5 font-semibold transition-all duration-300 hover:scale-105 hover:brightness-110 active:scale-[0.98]"
