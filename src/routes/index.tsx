@@ -46,12 +46,12 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Oficina multimarca em Corroios. Manutenção, travões, diagnóstico, pneus, restauro de faróis e pré-IPO. Orçamento gratuito e marcação online em 30 segundos.",
+          "Bem vindo a oficina Vale, uma oficina onde nos destacamos pela honestidade e profissionalismo e sempre com os melhores preços do mercado, tratamos do seu veículo como fosse nosso, realizámos todos os serviços de manutenção automóvel automóvel.\nLocalidade Corroios\nUma excelente semana para todos",
       },
       { property: "og:title", content: "Oficina Vale — Oficina Auto em Corroios" },
       {
         property: "og:description",
-        content: "A sua oficina de confiança em Corroios. Marcação online em 30 segundos.",
+        content: "Bem vindo a oficina Vale, uma oficina onde nos destacamos pela honestidade e profissionalismo e sempre com os melhores preços do mercado, tratamos do seu veículo como fosse nosso, realizámos todos os serviços de manutenção automóvel automóvel.\nLocalidade Corroios\nUma excelente semana para todos",
       },
       { property: "og:url", content: "/" },
     ],
