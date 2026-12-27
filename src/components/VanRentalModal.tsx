@@ -7,6 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { vanRentalWhatsappLink } from "@/lib/whatsapp";
 import compactVanAsset from "@/assets/compact-van.jpeg.asset.json";
+import sevenSeatFrontLeftAsset from "@/assets/seven-seat-front-left.jpeg.asset.json";
+import sevenSeatFrontRightAsset from "@/assets/seven-seat-front-right.jpeg.asset.json";
+import sevenSeatSideAsset from "@/assets/seven-seat-side.jpeg.asset.json";
 import { Check, ChevronLeft, MessageCircle, Truck, Car, Users, FileCheck, Snowflake, Ruler } from "lucide-react";
 
 type Tier = "premium" | "economica" | "compacta" | "sete_lugares";
@@ -531,6 +534,34 @@ export function VanRentalModal({
                               loading="lazy"
                               className="mt-3 h-28 w-full rounded-md border border-border object-cover"
                             />
+                          )}
+                          {t.id === "sete_lugares" && (
+                            <div className="mt-3 grid grid-cols-2 gap-2">
+                              <img
+                                src={sevenSeatFrontLeftAsset.url}
+                                alt="Automóvel azul de 7 lugares da Oficina Vale"
+                                width={1920}
+                                height={1440}
+                                loading="lazy"
+                                className="col-span-2 h-32 w-full rounded-md border border-border object-cover"
+                              />
+                              <img
+                                src={sevenSeatFrontRightAsset.url}
+                                alt="Vista dianteira lateral do automóvel de 7 lugares"
+                                width={1920}
+                                height={1440}
+                                loading="lazy"
+                                className="h-20 w-full rounded-md border border-border object-cover"
+                              />
+                              <img
+                                src={sevenSeatSideAsset.url}
+                                alt="Vista lateral do automóvel de 7 lugares"
+                                width={1920}
+                                height={1440}
+                                loading="lazy"
+                                className="h-20 w-full rounded-md border border-border object-cover"
+                              />
+                            </div>
                           )}
                           <div className="mt-2 text-xs text-foreground">
                             <span className="font-semibold text-brand">
