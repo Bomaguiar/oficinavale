@@ -27,18 +27,38 @@ export type ExtraKmOption = "none" | "200" | "300";
 
 export type RentalBilling = "hour" | "day";
 
-/** Rental price in cents: hours x hourly rate, or 24-hour days x daily rate, plus the distance fee. */
+/** Hourly rental price in cents, plus the one-time distance fee. */
 export function vanRentalCents(
   rate: { rateWeekday: number; rateWeekend: number },
   hours: number,
   weekendOrHoliday: boolean,
   extraKm: ExtraKmOption,
-  billing: RentalBilling = "hour",
 ): number {
   const unitRate = weekendOrHoliday ? rate.rateWeekend : rate.rateWeekday;
-  const units = billing === "day" ? hours / 24 : hours;
   const kmFee = extraKm === "300" ? 30 : extraKm === "200" ? 10 : 0;
-  return Math.round((units * unitRate + kmFee) * 100);
+  return Math.round((hours * unitRate + kmFee) * 100);
+}
+
+/** Inclusive calendar-day count: pickup and return on the same date is one day. */
+export function calendarDaysInclusive(startDateISO: string, endDateISO: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDateISO) || !/^\d{4}-\d{2}-\d{2}$/.test(endDateISO)) return null;
+  const start = Date.parse(`${startDateISO}T00:00:00Z`);
+  const end = Date.parse(`${endDateISO}T00:00:00Z`);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
+  return Math.round((end - start) / 86_400_000) + 1;
+}
+
+/** Daily rental price in cents from pickup and return calendar dates, plus the distance fee. */
+export function calendarDayRentalCents(
+  rate: { rateWeekday: number },
+  startDateISO: string,
+  endDateISO: string,
+  extraKm: ExtraKmOption,
+): number | null {
+  const days = calendarDaysInclusive(startDateISO, endDateISO);
+  if (days == null) return null;
+  const kmFee = extraKm === "300" ? 30 : extraKm === "200" ? 10 : 0;
+  return Math.round((days * rate.rateWeekday + kmFee) * 100);
 }
 
 export const formatCents = (cents: number) => `${(cents / 100).toFixed(2).replace(".", ",")} €`;

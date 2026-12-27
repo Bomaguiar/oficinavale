@@ -9,14 +9,16 @@ const schema = z.object({
   email: z.string().email().max(120).optional().or(z.literal("")),
   dateISO: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   startTime: z.string().regex(/^\d{2}:\d{2}$/),
-  hours: z.number().int().min(3).max(168),
+  hours: z.number().int().min(3).max(24),
+  returnDateISO: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  returnTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   extraKm: z.enum(["none", "200", "300"]),
   dateLabel: z.string().min(2).max(120),
 }).superRefine((input, ctx) => {
   const invalid = input.tier === "sete_lugares"
-    ? input.hours < 24 || input.hours % 24 !== 0
+    ? input.hours !== 24 || !input.returnDateISO || !input.returnTime || input.returnDateISO < input.dateISO || (input.returnDateISO === input.dateISO && input.returnTime <= input.startTime)
     : input.hours > 12;
-  if (invalid) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["hours"], message: "Duração inválida" });
+  if (invalid) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["returnDateISO"], message: "Devolução inválida" });
 });
 
 export const Route = createFileRoute("/api/van-booking")({

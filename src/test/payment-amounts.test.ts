@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fixedTotalCents, parseFixedPriceCents, vanRentalCents } from "@/lib/payment-amounts";
+import { calendarDayRentalCents, calendarDaysInclusive, fixedTotalCents, parseFixedPriceCents, vanRentalCents } from "@/lib/payment-amounts";
 
 describe("service prices", () => {
   it("reads a fixed price with IVA included", () => {
@@ -32,14 +32,21 @@ describe("van rental", () => {
     expect(vanRentalCents(compact, 3, false, "none")).toBe(3000);
     expect(vanRentalCents(compact, 3, true, "none")).toBe(3000);
   });
-  it("charges the 7-seat car for each 24-hour day", () => {
+  it("charges the 7-seat car for each pickup and return calendar date", () => {
     const sevenSeats = { rateWeekday: 75, rateWeekend: 75 };
-    expect(vanRentalCents(sevenSeats, 24, false, "none", "day")).toBe(7500);
-    expect(vanRentalCents(sevenSeats, 48, true, "none", "day")).toBe(15000);
+    expect(calendarDaysInclusive("2026-12-28", "2026-12-28")).toBe(1);
+    expect(calendarDaysInclusive("2026-12-28", "2026-12-30")).toBe(3);
+    expect(calendarDayRentalCents(sevenSeats, "2026-12-28", "2026-12-28", "none")).toBe(7500);
+    expect(calendarDayRentalCents(sevenSeats, "2026-12-28", "2026-12-29", "none")).toBe(15000);
   });
-  it("adds the distance fee to a daily rental", () => {
+  it("adds the distance fee to a calendar-day rental", () => {
     const sevenSeats = { rateWeekday: 75, rateWeekend: 75 };
-    expect(vanRentalCents(sevenSeats, 24, false, "200", "day")).toBe(8500);
-    expect(vanRentalCents(sevenSeats, 24, false, "300", "day")).toBe(10500);
+    expect(calendarDayRentalCents(sevenSeats, "2026-12-28", "2026-12-28", "200")).toBe(8500);
+    expect(calendarDayRentalCents(sevenSeats, "2026-12-28", "2026-12-28", "300")).toBe(10500);
+  });
+  it("rejects a return date before pickup", () => {
+    const sevenSeats = { rateWeekday: 75, rateWeekend: 75 };
+    expect(calendarDaysInclusive("2026-12-29", "2026-12-28")).toBeNull();
+    expect(calendarDayRentalCents(sevenSeats, "2026-12-29", "2026-12-28", "none")).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import { convertToModelMessages, streamText, stepCountIs, tool, type UIMessage }
 import { z } from "zod";
 import { createBooking, createVanBooking, getGarageAvailableSlots } from "@/lib/booking.server";
 import { bookingWhatsappLink, vanRentalWhatsappLink } from "@/lib/whatsapp";
+import { calendarDaysInclusive } from "@/lib/payment-amounts";
 
 const buildSystemPrompt = () => `És o "Assistente da Oficina Vale", uma oficina de reparação automóvel multimarca em Corroios, Portugal.
 
@@ -29,11 +30,11 @@ ALUGUER DE VIATURAS:
 - Premium: carrinha nova, com ar condicionado, caixa 3,70×1,75×1,90 m, 15€/h, mesmo preço aos fins de semana e feriados, caução 300€. Existe 1 unidade.
 - Económica: low cost, sem AC, caixa 3,10×1,75×1,90 m, 10€/h em dias úteis e 12,50€/h aos fins de semana/feriados, caução 200€. Existem 2 unidades.
 - Compacta: caixa de carga 1,85×1,30×1,20 m, 10€/h todos os dias, caução 200€. Existe 1 unidade.
-- Automóvel 7 lugares: 75€ por cada período de 24 horas, mínimo 1 dia e máximo 7 dias, mesmo preço aos fins de semana e feriados, caução 200€. Existe 1 unidade.
-- Mínimo de 3 horas e máximo de 12 horas para as carrinhas. Para o automóvel de 7 lugares, cada dia tem 24 horas.
+- Automóvel 7 lugares: 75€ por dia de calendário, mínimo 1 dia e máximo 7 dias, mesmo preço aos fins de semana e feriados, caução 300€. Existe 1 unidade.
+- Mínimo de 3 horas e máximo de 12 horas para as carrinhas. Para o automóvel de 7 lugares, o preço conta as datas de calendário de levantamento e devolução, incluindo ambas.
 - Km adicionais (taxa única): acima de 200 km +10€, acima de 300 km +30€.
 - Documentos necessários (por WhatsApp ou email reservas@oficinavale.com): Cartão de Cidadão ou Passaporte, Carta de Condução e Comprovativo de Morada. Lembra sempre o cliente disto.
-- Recolhe (uma pergunta de cada vez): tipo (Premium, Económica, Compacta ou 7 lugares), data, hora de levantamento, duração, km previstos (até 200 / >200 / >300), nome, telefone. Para o 7 lugares, pergunta o número de dias e converte cada dia para 24 horas na ferramenta. O email é OPCIONAL — pergunta uma vez e aceita "não" como resposta.
+- Recolhe (uma pergunta de cada vez): tipo (Premium, Económica, Compacta ou 7 lugares), data, hora de levantamento, duração, km previstos (até 200 / >200 / >300), nome, telefone. Para o 7 lugares, pergunta a data e a hora de devolução e usa hours=24 na ferramenta; não convertas dias em horas. O email é OPCIONAL — pergunta uma vez e aceita "não" como resposta.
 - Quando tiveres todos os dados, confirma o resumo (com valor estimado e caução) e chama a ferramenta "reservarCarrinha".
 - Se devolver "slot_taken", informa que não há viaturas desse tipo livres nesse período e sugere outra hora, outro dia ou outro tipo.
 - Após reservar com sucesso: confirma, avisa que "a reserva vai ser confirmada pela oficina", relembra o envio dos documentos, e fornece o link de WhatsApp devolvido pela ferramenta (whatsappLink) ao cliente para que envie os documentos.
@@ -171,7 +172,9 @@ export const Route = createFileRoute("/api/chat")({
                 email: z.string().optional(),
                 dateISO: z.string().describe("Data no formato AAAA-MM-DD"),
                 startTime: z.string().describe("Hora no formato HH:MM"),
-                hours: z.number().int().min(3).max(168).describe("Duração em horas: carrinhas 3–12; 7 lugares 24 por dia, até 168"),
+                hours: z.number().int().min(3).max(24).describe("Duração em horas: carrinhas 3–12; para 7 lugares usa 24 e indica a devolução"),
+                returnDateISO: z.string().optional().describe("Data de devolução do 7 lugares, AAAA-MM-DD"),
+                returnTime: z.string().optional().describe("Hora de devolução do 7 lugares, HH:MM"),
                 extraKm: z.enum(["none", "200", "300"]),
               }),
               execute: async (input) => {
@@ -182,9 +185,15 @@ export const Route = createFileRoute("/api/chat")({
                   sete_lugares: "Automóvel 7 Lugares",
                 };
                 const tierLabel = tierLabels[input.tier];
+                const dailyDays = input.tier === "sete_lugares" && input.returnDateISO
+                  ? calendarDaysInclusive(input.dateISO, input.returnDateISO)
+                  : null;
                 const durationLabel = input.tier === "sete_lugares"
-                  ? `${input.hours / 24} ${input.hours === 24 ? "dia" : "dias"}`
+                  ? `${dailyDays ?? 1} ${dailyDays === 1 ? "dia" : "dias"}`
                   : `${input.hours}h`;
+                const returnDateLabel = input.returnDateISO
+                  ? new Date(`${input.returnDateISO}T00:00:00`).toLocaleDateString("pt-PT", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })
+                  : undefined;
                 const dateLabel = new Date(`${input.dateISO}T00:00:00`).toLocaleDateString("pt-PT", {
                   weekday: "long",
                   day: "2-digit",
@@ -204,7 +213,7 @@ export const Route = createFileRoute("/api/chat")({
                       res.error === "slot_taken"
                         ? `Sem disponibilidade de ${tierLabel} nesse período. Sugere outra hora, outro dia ou outro tipo.`
                         : res.error === "invalid"
-                          ? "A duração ou os dados da reserva não são válidos. Para o 7 lugares, usa 24 horas por dia."
+                          ? "A duração ou os dados da reserva não são válidos. Para o 7 lugares, indica as datas e horas de levantamento e devolução."
                           : "Não foi possível concluir a reserva.",
                   };
                 }
@@ -215,6 +224,9 @@ export const Route = createFileRoute("/api/chat")({
                   startTime: input.startTime,
                   hours: input.hours,
                   billing: input.tier === "sete_lugares" ? "day" : "hour",
+                  days: dailyDays ?? 1,
+                  returnDate: returnDateLabel,
+                  returnTime: input.returnTime,
                   extraKm: input.extraKm,
                   price: res.price,
                   deposit: res.deposit,

@@ -565,7 +565,7 @@ function Index() {
                 <div className="flex items-start gap-2">
                   <Truck className="h-4 w-4 text-brand mt-0.5 shrink-0" />
                   <span className="text-muted-foreground">
-                    <strong className="text-foreground">7 lugares</strong> · 75€/dia (24 horas)
+                    <strong className="text-foreground">7 lugares</strong> · 75€/dia de calendário
                   </span>
                 </div>
                 <div className="flex items-start gap-2">

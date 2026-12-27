@@ -25,13 +25,15 @@ const vanSchema = z.object({
   tier: z.enum(["premium", "economica", "compacta", "sete_lugares"]),
   dateISO,
   startTime: hhmm,
-  hours: z.number().int().min(3).max(168),
+  hours: z.number().int().min(3).max(24),
+  returnDateISO: dateISO.optional(),
+  returnTime: hhmm.optional(),
   extraKm: z.enum(["none", "200", "300"]),
 }).superRefine((input, ctx) => {
   const invalid = input.tier === "sete_lugares"
-    ? input.hours < 24 || input.hours % 24 !== 0
+    ? input.hours !== 24 || !input.returnDateISO || !input.returnTime || input.returnDateISO < input.dateISO || (input.returnDateISO === input.dateISO && input.returnTime <= input.startTime)
     : input.hours > 12;
-  if (invalid) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["hours"], message: "Duração inválida" });
+  if (invalid) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["returnDateISO"], message: "Devolução inválida" });
 });
 const serviceSchema = z.object({
   ...base,
@@ -44,7 +46,7 @@ const serviceSchema = z.object({
 });
 
 type VanInput = {
-  kind: "van_deposit" | "van_rental"; tier: "premium" | "economica" | "compacta" | "sete_lugares"; dateISO: string; startTime: string; hours: number; extraKm: "none" | "200" | "300";
+  kind: "van_deposit" | "van_rental"; tier: "premium" | "economica" | "compacta" | "sete_lugares"; dateISO: string; startTime: string; hours: number; returnDateISO?: string; returnTime?: string; extraKm: "none" | "200" | "300";
 };
 type ServiceInput = { kind: "service"; services: string[]; dateISO: string; time: string; car: string; plate: string };
 type Common = { environment: "sandbox" | "live"; origin: string; name: string; phone: string; email?: string; calendarEventId?: string };

@@ -23,3 +23,6 @@
 
 - [x] Separate issued invoices from invoice creation in client subtabs.
 - [x] Add and verify owner dashboard with service, client and invoice metrics.
+
+- [x] Change the 7-seat rental to €75 per calendar day, using pickup and return dates.
+- [x] Set the 7-seat rental deposit to €300; keep the compact van deposit at €200.

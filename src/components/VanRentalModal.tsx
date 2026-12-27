@@ -76,7 +76,7 @@ const TIERS: {
     rateWeekday: 75,
     rateWeekend: 75,
     weekendSame: true,
-    deposit: 200,
+    deposit: 300,
     billing: "day",
     ac: null,
     dims: null,
@@ -91,7 +91,7 @@ const START_SLOTS = [
   "09:00","10:00","11:00","12:00","13:00","14:00","15:00","16:00",
 ];
 const HOUR_OPTIONS = [3, 4, 5, 6, 8, 10, 12];
-const DAY_OPTIONS = [1, 2, 3, 4, 5, 6, 7];
+const RETURN_SLOTS = [...START_SLOTS, "17:00", "18:00"];
 
 const PT_HOLIDAYS_MMDD = new Set([
   "01-01","04-25","05-01","06-10","08-15","10-05","11-01","12-01","12-08","12-25",
@@ -118,6 +118,8 @@ const formatDate = (d: Date) =>
   d.toLocaleDateString("pt-PT", { weekday: "short", day: "2-digit", month: "short" });
 const formatDateLong = (d: Date) =>
   d.toLocaleDateString("pt-PT", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
+const dateKey = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 const schema = z.object({
   name: z.string().trim().min(2, "Indique o seu nome").max(80),
@@ -160,6 +162,8 @@ export function VanRentalModal({
   const [date, setDate] = useState<Date | null>(null);
   const [startTime, setStartTime] = useState<string | null>(null);
   const [hours, setHours] = useState<number>(MIN_HOURS);
+  const [returnDate, setReturnDate] = useState<Date | null>(null);
+  const [returnTime, setReturnTime] = useState<string | null>(null);
   const [extraKm, setExtraKm] = useState<"none" | "200" | "300">("none");
   const [form, setForm] = useState({ name: "", phone: "", email: "", consent: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -174,13 +178,28 @@ export function VanRentalModal({
   const [loadingSlots, setLoadingSlots] = useState(false);
 
   const dates = useMemo(() => nextDays(14), []);
+  const returnDates = useMemo(() => {
+    if (!date) return [];
+    return Array.from({ length: 7 }, (_, index) => {
+      const d = new Date(date);
+      d.setDate(d.getDate() + index);
+      return d;
+    });
+  }, [date]);
   const tierInfo = TIERS_LIVE.find((t) => t.id === tier)!;
 
   const isWeekend = date ? isWeekendOrHoliday(date) : false;
   const isDaily = tierInfo.billing === "day";
-  const rate = isWeekend ? tierInfo.rateWeekend : tierInfo.rateWeekday;
+  const dailyDays = isDaily && date && returnDate
+    ? Math.round((Date.UTC(returnDate.getFullYear(), returnDate.getMonth(), returnDate.getDate()) - Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())) / 86_400_000) + 1
+    : null;
+  const dailyEndValid = !isDaily || Boolean(
+    date && startTime && returnDate && returnTime && dailyDays && dailyDays >= 1 && dailyDays <= 7 &&
+    (dateKey(returnDate) > dateKey(date) || returnTime > startTime),
+  );
+  const rate = isDaily ? tierInfo.rateWeekday : isWeekend ? tierInfo.rateWeekend : tierInfo.rateWeekday;
   const kmFee = extraKm === "300" ? 30 : extraKm === "200" ? 10 : 0;
-  const price = Math.round(((isDaily ? hours / 24 : hours) * rate + kmFee) * 100) / 100;
+  const price = Math.round(((isDaily ? (dailyDays ?? 0) : hours) * rate + kmFee) * 100) / 100;
 
   useEffect(() => {
     if (open) {
@@ -189,6 +208,8 @@ export function VanRentalModal({
       setDate(null);
       setStartTime(null);
       setHours(MIN_HOURS);
+      setReturnDate(null);
+      setReturnTime(null);
       setExtraKm("none");
       setForm({ name: "", phone: "", email: "", consent: false });
       setDone(null);
@@ -205,9 +226,7 @@ export function VanRentalModal({
       setBusy([]);
       return;
     }
-    const dateISO = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
-      date.getDate(),
-    ).padStart(2, "0")}`;
+    const dateISO = dateKey(date);
     let cancelled = false;
     setLoadingSlots(true);
     fetch("/api/van-availability", {
@@ -253,13 +272,11 @@ export function VanRentalModal({
       setErrors(e);
       return;
     }
-    if (!date || !startTime) return;
+    if (!date || !startTime || !dailyEndValid) return;
     setSubmitting(true);
     setSlotTaken(false);
 
-    const dateISO = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
-      date.getDate(),
-    ).padStart(2, "0")}`;
+    const dateISO = dateKey(date);
 
     try {
       const res = await fetch("/api/van-booking", {
@@ -273,6 +290,7 @@ export function VanRentalModal({
           dateISO,
           startTime,
           hours,
+          ...(isDaily && returnDate && returnTime ? { returnDateISO: dateKey(returnDate), returnTime } : {}),
           extraKm,
           dateLabel: formatDateLong(date),
         }),
@@ -295,6 +313,7 @@ export function VanRentalModal({
           startTime,
           hours,
           billing: tierInfo.billing,
+          ...(isDaily && dailyDays && returnDate && returnTime ? { days: dailyDays, returnDate: formatDateLong(returnDate), returnTime } : {}),
           extraKm,
           price: data.price ?? price,
           deposit: data.deposit ?? tierInfo.deposit,
@@ -325,6 +344,8 @@ export function VanRentalModal({
       date: formatDateLong(date),
       startTime,
       hours,
+      billing: tierInfo.billing,
+      ...(isDaily && dailyDays && returnDate && returnTime ? { days: dailyDays, returnDate: formatDateLong(returnDate), returnTime } : {}),
       extraKm,
       price,
       deposit: tierInfo.deposit,
@@ -409,6 +430,7 @@ export function VanRentalModal({
                         dateISO: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
                         startTime,
                         hours,
+                        ...(isDaily && returnDate && returnTime ? { returnDateISO: dateKey(returnDate), returnTime } : {}),
                         extraKm,
                         name: form.name,
                         phone: form.phone,
@@ -447,6 +469,8 @@ export function VanRentalModal({
                           onClick={() => {
                             setTier(t.id);
                             setHours(t.billing === "day" ? 24 : MIN_HOURS);
+                            setReturnDate(t.billing === "day" ? date : null);
+                            setReturnTime(t.billing === "day" ? "18:00" : null);
                             setStartTime(null);
                           }}
                           className={`rounded-lg border p-4 text-left transition ${
@@ -512,7 +536,7 @@ export function VanRentalModal({
                             <span className="font-semibold text-brand">
                               {t.rateWeekday}€/{t.billing === "day" ? "dia" : "h"}
                             </span>
-                            {" "}{t.billing === "day" ? "por 24 horas" : "dias úteis"}
+                            {" "}{t.billing === "day" ? "por dia de calendário" : "dias úteis"}
                             {t.weekendSame ? (
                               <span className="text-muted-foreground"> · mesmo preço aos fins de semana e feriados</span>
                             ) : (
@@ -556,7 +580,13 @@ export function VanRentalModal({
                         return (
                           <button
                             key={d.toISOString()}
-                            onClick={() => setDate(d)}
+                            onClick={() => {
+                              setDate(d);
+                              if (isDaily) {
+                                setReturnDate(d);
+                                setReturnTime("18:00");
+                              }
+                            }}
                             className={`flex-shrink-0 rounded-lg border px-3 py-2 text-xs uppercase tracking-wide ${
                               sel
                                 ? "border-brand bg-brand/10 text-foreground"
@@ -611,29 +641,78 @@ export function VanRentalModal({
                       })()
                     )}
                   </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-2">
-                      Duração (mínimo {isDaily ? "1 dia" : `${MIN_HOURS}h`})
-                    </p>
-                    <div className="grid grid-cols-4 gap-2">
-                      {(isDaily ? DAY_OPTIONS : HOUR_OPTIONS).map((option) => {
-                        const value = isDaily ? option * 24 : option;
-                        return (
+                  {isDaily ? (
+                    <div className="space-y-4">
+                      <div>
+                        <p className="text-sm text-muted-foreground mb-2">Dia de devolução</p>
+                        <div className="flex max-w-full min-w-0 gap-2 overflow-x-auto pb-2">
+                          {returnDates.map((d) => {
+                            const sel = returnDate && d.toDateString() === returnDate.toDateString();
+                            return (
+                              <button
+                                key={d.toISOString()}
+                                onClick={() => {
+                                  setReturnDate(d);
+                                  setReturnTime(null);
+                                }}
+                                className={`flex-shrink-0 rounded-lg border px-3 py-2 text-xs uppercase tracking-wide ${
+                                  sel
+                                    ? "border-brand bg-brand/10 text-foreground"
+                                    : "border-border hover:border-white/30 text-muted-foreground"
+                                }`}
+                              >
+                                {formatDate(d)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground mb-2">Hora de devolução</p>
+                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                          {RETURN_SLOTS.filter((s) =>
+                            !date || !returnDate || dateKey(returnDate) > dateKey(date) || !startTime || toMin(s) > toMin(startTime),
+                          ).map((s) => (
+                            <button
+                              key={s}
+                              onClick={() => setReturnTime(s)}
+                              className={`rounded-md border px-2 py-2 text-sm font-medium ${
+                                returnTime === s
+                                  ? "border-brand bg-brand/10 text-foreground"
+                                  : "border-border hover:border-white/30 text-muted-foreground"
+                              }`}
+                            >
+                              {s}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      {dailyDays && (
+                        <p className="text-xs text-muted-foreground">
+                          Duração: {dailyDays} {dailyDays === 1 ? "dia" : "dias"} de calendário.
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <p className="text-sm text-muted-foreground mb-2">Duração (mínimo {MIN_HOURS}h)</p>
+                      <div className="grid grid-cols-4 gap-2">
+                        {HOUR_OPTIONS.map((h) => (
                           <button
-                            key={option}
-                            onClick={() => setHours(value)}
+                            key={h}
+                            onClick={() => setHours(h)}
                             className={`rounded-md border px-2 py-2 text-sm font-medium ${
-                              hours === value
+                              hours === h
                                 ? "border-brand bg-brand/10 text-foreground"
                                 : "border-border hover:border-white/30 text-muted-foreground"
                             }`}
                           >
-                            {isDaily ? `${option} ${option === 1 ? "dia" : "dias"}` : `${option}h`}
+                            {h}h
                           </button>
-                        );
-                      })}
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
                   <div>
                     <p className="text-sm text-muted-foreground mb-2">Km previstos</p>
                     <div className="grid grid-cols-3 gap-2">
@@ -676,7 +755,7 @@ export function VanRentalModal({
                       <ChevronLeft className="h-4 w-4" /> Voltar
                     </button>
                     <button
-                      disabled={!date || !startTime}
+                      disabled={!date || !startTime || !dailyEndValid}
                       onClick={() => setStep(3)}
                       className="inline-flex h-10 min-w-0 w-full items-center justify-center rounded-md bg-brand px-4 text-sm font-semibold text-brand-foreground hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
                     >

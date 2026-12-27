@@ -1,5 +1,5 @@
 import { calendarPaymentUpdate, type CalendarPaymentEvent, type CalendarPaymentKind } from "@/lib/post-payment";
-import { vanRentalCents, type RentalBilling } from "@/lib/payment-amounts";
+import { calendarDayRentalCents, calendarDaysInclusive, vanRentalCents, type RentalBilling } from "@/lib/payment-amounts";
 
 const CAL_GW = "https://connector-gateway.lovable.dev/google_calendar/calendar/v3";
 const SHEETS_GW = "https://connector-gateway.lovable.dev/google_sheets/v4";
@@ -372,7 +372,7 @@ export const TIER_INFO: Record<
     label: "Automóvel 7 Lugares",
     rateWeekday: 75,
     rateWeekend: 75,
-    deposit: 200,
+    deposit: 300,
     billing: "day",
     ac: null,
     dims: null,
@@ -424,9 +424,13 @@ export function vanPrice(
   hours: number,
   dateISO: string,
   extraKm: ExtraKm,
+  returnDateISO?: string,
 ): number {
   const info = TIER_INFO[tier];
-  return vanRentalCents(info, hours, isWeekendOrHoliday(dateISO), extraKm, info.billing) / 100;
+  if (info.billing === "day") {
+    return returnDateISO ? (calendarDayRentalCents(info, dateISO, returnDateISO, extraKm) ?? 0) / 100 : 0;
+  }
+  return vanRentalCents(info, hours, isWeekendOrHoliday(dateISO), extraKm) / 100;
 }
 
 export type VanBookingInput = {
@@ -437,6 +441,8 @@ export type VanBookingInput = {
   dateISO: string;
   startTime: string;
   hours: number;
+  returnDateISO?: string;
+  returnTime?: string;
   extraKm: ExtraKm;
   dateLabel: string;
 };
@@ -487,20 +493,27 @@ export async function createVanBooking(d: VanBookingInput): Promise<VanBookingRe
   if (!lovableKey || !calKey || !sheetsKey) return { ok: false, error: "missing_keys" };
   if (!VAN_TIERS.includes(d.tier)) return { ok: false, error: "invalid" };
   const info = TIER_INFO[d.tier];
-  const validDuration = info.billing === "day"
-    ? Number.isInteger(d.hours) && d.hours >= VAN_MIN_DAYS * 24 && d.hours <= VAN_MAX_DAYS * 24 && d.hours % 24 === 0
-    : Number.isInteger(d.hours) && d.hours >= VAN_MIN_HOURS && d.hours <= VAN_MAX_HOURS;
-  if (!validDuration) return { ok: false, error: "invalid" };
-  const durationLabel = info.billing === "day"
-    ? `${d.hours / 24} ${d.hours === 24 ? "dia" : "dias"}`
+  const dailyDays = info.billing === "day" && d.returnDateISO
+    ? calendarDaysInclusive(d.dateISO, d.returnDateISO)
+    : null;
+  if (info.billing === "day") {
+    if (d.hours !== 24 || dailyDays == null || dailyDays < VAN_MIN_DAYS || dailyDays > VAN_MAX_DAYS || !d.returnTime || !/^\d{2}:\d{2}$/.test(d.returnTime)) {
+      return { ok: false, error: "invalid" };
+    }
+  } else if (!Number.isInteger(d.hours) || d.hours < VAN_MIN_HOURS || d.hours > VAN_MAX_HOURS) {
+    return { ok: false, error: "invalid" };
+  }
+  const durationLabel = info.billing === "day" && dailyDays !== null
+    ? `${dailyDays} ${dailyDays === 1 ? "dia" : "dias"}`
     : `${d.hours}h`;
 
   const start = new Date(`${d.dateISO}T${d.startTime}:00Z`);
-  const end = new Date(start.getTime() + d.hours * 3600 * 1000);
+  const hourlyEnd = new Date(start.getTime() + d.hours * 3600 * 1000);
   const startLocal = `${d.dateISO}T${d.startTime}:00`;
-  const endISODate = end.toISOString().slice(0, 10);
-  const endTime = end.toISOString().slice(11, 16);
+  const endISODate = info.billing === "day" ? d.returnDateISO! : hourlyEnd.toISOString().slice(0, 10);
+  const endTime = info.billing === "day" ? d.returnTime! : hourlyEnd.toISOString().slice(11, 16);
   const endLocal = `${endISODate}T${endTime}:00`;
+  if (new Date(`${endLocal}Z`).getTime() <= start.getTime()) return { ok: false, error: "invalid" };
 
   const offset = tzOffset(new Date(`${startLocal}Z`), TZ);
   const timeMin = `${startLocal}${offset}`;
@@ -519,7 +532,9 @@ export async function createVanBooking(d: VanBookingInput): Promise<VanBookingRe
   if (!freeUnit) return { ok: false, error: "slot_taken" };
 
   const live = await loadVanRate(d.tier);
-  const price = vanRentalCents(live, d.hours, isWeekendOrHoliday(d.dateISO), d.extraKm, info.billing) / 100;
+  const price = info.billing === "day"
+    ? (calendarDayRentalCents(live, d.dateISO, d.returnDateISO!, d.extraKm) ?? 0) / 100
+    : vanRentalCents(live, d.hours, isWeekendOrHoliday(d.dateISO), d.extraKm) / 100;
   const deposit = live.deposit;
   const kmLabel =
     d.extraKm === "300" ? "Sim, acima de 300 km (+30€)"

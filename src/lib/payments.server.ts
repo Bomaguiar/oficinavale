@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { isWeekendOrHoliday, loadVanRate, markCalendarBookingPaid, TIER_INFO, type VanTier } from "@/lib/booking.server";
 import { paidNoticeEmail } from "@/lib/payment-notice";
 import { serviceHistoryFromPayment, type PaymentKind } from "@/lib/post-payment";
-import { fixedTotalCents, vanRentalCents, type ExtraKmOption } from "@/lib/payment-amounts";
+import { calendarDayRentalCents, calendarDaysInclusive, fixedTotalCents, vanRentalCents, type ExtraKmOption } from "@/lib/payment-amounts";
 
 // In-person services; prices on the site already include IVA.
 const TAX_SERVICES = "txcd_20030000";
@@ -19,6 +19,8 @@ export type BookingPaymentInput =
       dateISO: string;
       startTime: string;
       hours: number;
+      returnDateISO?: string;
+      returnTime?: string;
       extraKm: ExtraKmOption;
     }
   | { kind: "service"; services: string[]; dateISO: string; time: string; car: string; plate: string };
@@ -52,10 +54,18 @@ export async function quoteBookingPayment(input: BookingPaymentInput): Promise<Q
 
   const live = await loadVanRate(input.tier);
   const info = TIER_INFO[input.tier];
-  const duration = info.billing === "day"
-    ? `${input.hours / 24} ${input.hours === 24 ? "dia" : "dias"}`
+  const days = info.billing === "day" && input.returnDateISO
+    ? calendarDaysInclusive(input.dateISO, input.returnDateISO)
+    : null;
+  if (info.billing === "day" && (days == null || days > 7 || !input.returnTime)) {
+    return { error: "Indique datas e horas de levantamento e devolução válidas (até 7 dias)." };
+  }
+  const duration = info.billing === "day" && days !== null
+    ? `${days} ${days === 1 ? "dia" : "dias"}`
     : `${input.hours}h`;
-  const when = `${input.dateISO} ${input.startTime}, ${duration}`;
+  const when = info.billing === "day"
+    ? `${input.dateISO} ${input.startTime} → ${input.returnDateISO} ${input.returnTime}, ${duration}`
+    : `${input.dateISO} ${input.startTime}, ${duration}`;
   if (input.kind === "van_deposit") {
     return {
       amountCents: Math.round(live.deposit * 100),
@@ -65,7 +75,9 @@ export async function quoteBookingPayment(input: BookingPaymentInput): Promise<Q
     };
   }
   return {
-    amountCents: vanRentalCents(live, input.hours, isWeekendOrHoliday(input.dateISO), input.extraKm, info.billing),
+    amountCents: info.billing === "day"
+      ? calendarDayRentalCents(live, input.dateISO, input.returnDateISO!, input.extraKm) ?? 0
+      : vanRentalCents(live, input.hours, isWeekendOrHoliday(input.dateISO), input.extraKm),
     title: "Aluguer de viatura",
     description: `Aluguer ${info.label} — ${when}`,
     taxCode: TAX_SERVICES,
