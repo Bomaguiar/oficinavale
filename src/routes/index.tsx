@@ -141,7 +141,7 @@ function Index() {
               }}
               className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
-              <Truck className="h-4 w-4" /> Reservar Carrinha
+              <Truck className="h-4 w-4" /> Reservar veículo
             </button>
             <button
               onClick={() => {
@@ -273,7 +273,7 @@ function Index() {
                 }}
                 className="inline-flex items-center gap-2 rounded-md px-3 py-3 text-sm font-medium text-foreground transition-colors hover:bg-surface/60"
               >
-                <Truck className="h-4 w-4 text-brand" /> Reservar Carrinha
+                <Truck className="h-4 w-4 text-brand" /> Reservar veículo
               </button>
               <button
                 onClick={() => {
@@ -366,7 +366,7 @@ function Index() {
               }}
               className="group inline-flex items-center gap-2 rounded-xl border border-border bg-surface/40 px-6 py-4 text-base font-medium transition-all duration-300 hover:scale-105 hover:border-white/40 hover:bg-surface/80 hover:shadow-lg"
             >
-              <Truck className="h-5 w-5" /> Reservar Carrinha
+              <Truck className="h-5 w-5" /> Reservar veículo
             </button>
             <button
               onClick={() => {
@@ -549,10 +549,10 @@ function Index() {
                 Novo serviço
               </p>
               <h2 className="font-display text-4xl sm:text-5xl font-bold mt-2 text-balance">
-                Aluguer de carrinhas.
+                Aluguer de viaturas.
               </h2>
               <p className="mt-4 text-muted-foreground text-lg">
-                Temos 3 carrinhas disponíveis. Cada cliente pode alugar uma de cada vez.
+                Temos 5 viaturas disponíveis: 4 carrinhas e um automóvel de 7 lugares. Cada cliente pode alugar uma de cada vez.
               </p>
 
               <div className="mt-6 grid sm:grid-cols-2 gap-3 text-sm">
@@ -563,9 +563,21 @@ function Index() {
                   </span>
                 </div>
                 <div className="flex items-start gap-2">
+                  <Truck className="h-4 w-4 text-brand mt-0.5 shrink-0" />
+                  <span className="text-muted-foreground">
+                    <strong className="text-foreground">7 lugares</strong> · 75€/dia (24 horas)
+                  </span>
+                </div>
+                <div className="flex items-start gap-2">
                   <MapPin className="h-4 w-4 text-brand mt-0.5 shrink-0" />
                   <span className="text-muted-foreground">
-                    <strong className="text-foreground">+10€</strong> se sair do raio de 50 km
+                    <strong className="text-foreground">+10€</strong> acima de 200 km · <strong className="text-foreground">+30€</strong> acima de 300 km (taxa única)
+                  </span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <Ruler className="h-4 w-4 text-brand mt-0.5 shrink-0" />
+                  <span className="text-muted-foreground">
+                    Compacta: 1,85 m × 1,30 m × 1,20 m
                   </span>
                 </div>
                 <div className="flex items-start gap-2">
@@ -596,7 +608,7 @@ function Index() {
                 }}
                 className="group mt-8 inline-flex w-fit items-center gap-2 rounded-xl bg-brand text-brand-foreground px-6 py-4 text-base font-semibold shadow-glow transition-all duration-300 hover:scale-105 hover:brightness-110 active:scale-[0.98]"
               >
-                <Truck className="h-5 w-5" /> Reservar Carrinha
+                <Truck className="h-5 w-5" /> Reservar veículo
                 <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
               </button>
             </div>

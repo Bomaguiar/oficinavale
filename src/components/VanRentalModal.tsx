@@ -6,9 +6,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { vanRentalWhatsappLink } from "@/lib/whatsapp";
-import { Check, ChevronLeft, MessageCircle, Truck, FileCheck, Snowflake, Ruler } from "lucide-react";
+import compactVanAsset from "@/assets/compact-van.jpeg.asset.json";
+import { Check, ChevronLeft, MessageCircle, Truck, Car, Users, FileCheck, Snowflake, Ruler } from "lucide-react";
 
-type Tier = "premium" | "economica";
+type Tier = "premium" | "economica" | "compacta" | "sete_lugares";
+type Billing = "hour" | "day";
 
 const TIERS: {
   id: Tier;
@@ -18,10 +20,12 @@ const TIERS: {
   rateWeekend: number;
   weekendSame: boolean;
   deposit: number;
-  ac: boolean;
-  dims: string;
+  billing: Billing;
+  ac: boolean | null;
+  dims: string | null;
   model: string;
   units: number;
+  seats?: number;
 }[] = [
   {
     id: "premium",
@@ -31,6 +35,7 @@ const TIERS: {
     rateWeekend: 15,
     weekendSame: true,
     deposit: 300,
+    billing: "hour",
     ac: true,
     dims: "3,70 × 1,75 × 1,90 m",
     model: "Renault Master — caixa de carga",
@@ -44,10 +49,40 @@ const TIERS: {
     rateWeekend: 12.5,
     weekendSame: false,
     deposit: 200,
+    billing: "hour",
     ac: false,
     dims: "3,10 × 1,75 × 1,90 m",
     model: "Renault Master — caixa de carga",
     units: 2,
+  },
+  {
+    id: "compacta",
+    label: "Compacta",
+    short: "Caixa pequena",
+    rateWeekday: 10,
+    rateWeekend: 10,
+    weekendSame: true,
+    deposit: 200,
+    billing: "hour",
+    ac: null,
+    dims: "1,85 × 1,30 × 1,20 m",
+    model: "Carrinha compacta — caixa de carga",
+    units: 1,
+  },
+  {
+    id: "sete_lugares",
+    label: "7 lugares",
+    short: "Automóvel",
+    rateWeekday: 75,
+    rateWeekend: 75,
+    weekendSame: true,
+    deposit: 200,
+    billing: "day",
+    ac: null,
+    dims: null,
+    model: "Automóvel de 7 lugares",
+    units: 1,
+    seats: 7,
   },
 ];
 
@@ -56,6 +91,7 @@ const START_SLOTS = [
   "09:00","10:00","11:00","12:00","13:00","14:00","15:00","16:00",
 ];
 const HOUR_OPTIONS = [3, 4, 5, 6, 8, 10, 12];
+const DAY_OPTIONS = [1, 2, 3, 4, 5, 6, 7];
 
 const PT_HOLIDAYS_MMDD = new Set([
   "01-01","04-25","05-01","06-10","08-15","10-05","11-01","12-01","12-08","12-25",
@@ -141,9 +177,10 @@ export function VanRentalModal({
   const tierInfo = TIERS_LIVE.find((t) => t.id === tier)!;
 
   const isWeekend = date ? isWeekendOrHoliday(date) : false;
+  const isDaily = tierInfo.billing === "day";
   const rate = isWeekend ? tierInfo.rateWeekend : tierInfo.rateWeekday;
   const kmFee = extraKm === "300" ? 30 : extraKm === "200" ? 10 : 0;
-  const price = Math.round((hours * rate + kmFee) * 100) / 100;
+  const price = Math.round(((isDaily ? hours / 24 : hours) * rate + kmFee) * 100) / 100;
 
   useEffect(() => {
     if (open) {
@@ -257,6 +294,7 @@ export function VanRentalModal({
           date: formatDateLong(date),
           startTime,
           hours,
+          billing: tierInfo.billing,
           extraKm,
           price: data.price ?? price,
           deposit: data.deposit ?? tierInfo.deposit,
@@ -307,7 +345,7 @@ export function VanRentalModal({
         <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto overflow-x-hidden p-6 sm:p-8">
           <DialogHeader>
             <DialogTitle className="text-2xl font-display">
-              {done ? "Reserva registada" : "Alugar carrinha"}
+              {done ? "Reserva registada" : "Alugar viatura"}
             </DialogTitle>
             {!done && (
               <div className="mt-2 flex items-center gap-1.5">
@@ -328,7 +366,7 @@ export function VanRentalModal({
               </div>
               <p className="text-base text-foreground">
                 {done.type === "calendar"
-                  ? `A carrinha foi reservada (${done.vanLabel}).`
+                  ? `A viatura foi reservada (${done.vanLabel}).`
                   : "Abrimos o WhatsApp com a sua reserva preenchida."}
                 <br />
                 <span className="text-muted-foreground text-sm">
@@ -399,14 +437,18 @@ export function VanRentalModal({
             <div className="mt-6">
               {step === 1 && (
                 <div className="space-y-3">
-                  <p className="text-sm text-muted-foreground">Escolha o tipo de carrinha</p>
+                  <p className="text-sm text-muted-foreground">Escolha a viatura</p>
                   <div className="grid grid-cols-1 gap-2">
                     {TIERS_LIVE.map((t) => {
                       const selected = tier === t.id;
                       return (
                         <button
                           key={t.id}
-                          onClick={() => setTier(t.id)}
+                          onClick={() => {
+                            setTier(t.id);
+                            setHours(t.billing === "day" ? 24 : MIN_HOURS);
+                            setStartTime(null);
+                          }}
                           className={`rounded-lg border p-4 text-left transition ${
                             selected
                               ? "border-brand bg-brand/10"
@@ -415,7 +457,11 @@ export function VanRentalModal({
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <Truck className="h-5 w-5 text-brand shrink-0" />
+                              {t.billing === "day" ? (
+                                <Car className="h-5 w-5 text-brand shrink-0" />
+                              ) : (
+                                <Truck className="h-5 w-5 text-brand shrink-0" />
+                              )}
                               <div>
                                 <div className="text-sm font-semibold text-foreground">
                                   {t.label}{" "}
@@ -435,17 +481,38 @@ export function VanRentalModal({
                             )}
                           </div>
                           <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
-                            <div className="flex items-center gap-1.5">
-                              <Ruler className="h-3.5 w-3.5" /> {t.dims}
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <Snowflake className={`h-3.5 w-3.5 ${t.ac ? "text-brand" : "opacity-40"}`} />
-                              {t.ac ? "Ar condicionado" : "Sem AC"}
-                            </div>
+                            {t.dims && (
+                              <div className="flex items-center gap-1.5">
+                                <Ruler className="h-3.5 w-3.5" /> {t.dims}
+                              </div>
+                            )}
+                            {t.seats && (
+                              <div className="flex items-center gap-1.5">
+                                <Users className="h-3.5 w-3.5" /> {t.seats} lugares
+                              </div>
+                            )}
+                            {t.ac !== null && (
+                              <div className="flex items-center gap-1.5">
+                                <Snowflake className={`h-3.5 w-3.5 ${t.ac ? "text-brand" : "opacity-40"}`} />
+                                {t.ac ? "Ar condicionado" : "Sem AC"}
+                              </div>
+                            )}
                           </div>
+                          {t.id === "compacta" && (
+                            <img
+                              src={compactVanAsset.url}
+                              alt="Carrinha compacta branca da Oficina Vale"
+                              width={1600}
+                              height={1200}
+                              loading="lazy"
+                              className="mt-3 h-28 w-full rounded-md border border-border object-cover"
+                            />
+                          )}
                           <div className="mt-2 text-xs text-foreground">
-                            <span className="font-semibold text-brand">{t.rateWeekday}€/h</span>
-                            {" "}dias úteis
+                            <span className="font-semibold text-brand">
+                              {t.rateWeekday}€/{t.billing === "day" ? "dia" : "h"}
+                            </span>
+                            {" "}{t.billing === "day" ? "por 24 horas" : "dias úteis"}
                             {t.weekendSame ? (
                               <span className="text-muted-foreground"> · mesmo preço aos fins de semana e feriados</span>
                             ) : (
@@ -455,7 +522,7 @@ export function VanRentalModal({
                             )}
                           </div>
                           <div className="text-[11px] text-muted-foreground mt-1">
-                            Caução {t.deposit}€ · mínimo {MIN_HOURS}h
+                            Caução {t.deposit}€ · mínimo {t.billing === "day" ? "1 dia" : `${MIN_HOURS}h`}
                           </div>
                         </button>
                       );
@@ -504,7 +571,7 @@ export function VanRentalModal({
                     </div>
                     {date && isWeekend && !tierInfo.weekendSame && (
                       <p className="text-[11px] text-brand mt-1">
-                        Fim de semana / feriado — tarifa {tierInfo.rateWeekend}€/h.
+                        Fim de semana / feriado — tarifa {tierInfo.rateWeekend}€/{isDaily ? "dia" : "h"}.
                       </p>
                     )}
                   </div>
@@ -545,21 +612,26 @@ export function VanRentalModal({
                     )}
                   </div>
                   <div>
-                    <p className="text-sm text-muted-foreground mb-2">Duração (mínimo {MIN_HOURS}h)</p>
+                    <p className="text-sm text-muted-foreground mb-2">
+                      Duração (mínimo {isDaily ? "1 dia" : `${MIN_HOURS}h`})
+                    </p>
                     <div className="grid grid-cols-4 gap-2">
-                      {HOUR_OPTIONS.map((h) => (
-                        <button
-                          key={h}
-                          onClick={() => setHours(h)}
-                          className={`rounded-md border px-2 py-2 text-sm font-medium ${
-                            hours === h
-                              ? "border-brand bg-brand/10 text-foreground"
-                              : "border-border hover:border-white/30 text-muted-foreground"
-                          }`}
-                        >
-                          {h}h
-                        </button>
-                      ))}
+                      {(isDaily ? DAY_OPTIONS : HOUR_OPTIONS).map((option) => {
+                        const value = isDaily ? option * 24 : option;
+                        return (
+                          <button
+                            key={option}
+                            onClick={() => setHours(value)}
+                            className={`rounded-md border px-2 py-2 text-sm font-medium ${
+                              hours === value
+                                ? "border-brand bg-brand/10 text-foreground"
+                                : "border-border hover:border-white/30 text-muted-foreground"
+                            }`}
+                          >
+                            {isDaily ? `${option} ${option === 1 ? "dia" : "dias"}` : `${option}h`}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                   <div>

@@ -40,6 +40,7 @@ export function vanRentalWhatsappLink(data: {
   date: string;
   startTime: string;
   hours: number;
+  billing?: "hour" | "day";
   extraKm: "none" | "200" | "300";
   price: number;
   deposit: number;
@@ -52,11 +53,14 @@ export function vanRentalWhatsappLink(data: {
       : data.extraKm === "200"
       ? "Sim, acima de 200 km (+10€)"
       : "Não";
-  const msg = `*Aluguer de Carrinha — Oficina Vale*
+  const duration = data.billing === "day"
+    ? `${data.hours / 24} ${data.hours === 24 ? "dia" : "dias"}`
+    : `${data.hours}h`;
+  const msg = `*Aluguer de Viatura — Oficina Vale*
 Tipo: ${data.tierLabel}
-Carrinha: ${data.vanLabel}
+Viatura: ${data.vanLabel}
 Data: ${data.date} a partir das ${data.startTime}
-Duração: ${data.hours}h
+Duração: ${duration}
 Quilómetros extra: ${kmLabel}
 Valor estimado: ${data.price}€
 Caução: ${data.deposit}€

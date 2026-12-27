@@ -51,20 +51,23 @@ export async function quoteBookingPayment(input: BookingPaymentInput): Promise<Q
   }
 
   const live = await loadVanRate(input.tier);
-  const label = TIER_INFO[input.tier].label;
-  const when = `${input.dateISO} ${input.startTime}, ${input.hours}h`;
+  const info = TIER_INFO[input.tier];
+  const duration = info.billing === "day"
+    ? `${input.hours / 24} ${input.hours === 24 ? "dia" : "dias"}`
+    : `${input.hours}h`;
+  const when = `${input.dateISO} ${input.startTime}, ${duration}`;
   if (input.kind === "van_deposit") {
     return {
       amountCents: Math.round(live.deposit * 100),
-      title: "Caução de carrinha",
-      description: `Caução carrinha ${label} — ${when}`,
+      title: "Caução de viatura",
+      description: `Caução ${info.label} — ${when}`,
       taxCode: TAX_NONTAXABLE,
     };
   }
   return {
-    amountCents: vanRentalCents(live, input.hours, isWeekendOrHoliday(input.dateISO), input.extraKm),
-    title: "Aluguer de carrinha",
-    description: `Aluguer carrinha ${label} — ${when}`,
+    amountCents: vanRentalCents(live, input.hours, isWeekendOrHoliday(input.dateISO), input.extraKm, info.billing),
+    title: "Aluguer de viatura",
+    description: `Aluguer ${info.label} — ${when}`,
     taxCode: TAX_SERVICES,
   };
 }

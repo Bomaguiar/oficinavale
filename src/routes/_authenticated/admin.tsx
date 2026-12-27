@@ -334,14 +334,17 @@ function VanRates() {
   );
 }
 
+const VAN_LABELS: Record<string, string> = { premium: "Premium", economica: "Económica", compacta: "Compacta", sete_lugares: "7 lugares" };
+
 function VanRow({ r, onSave }: { r: { tier: string; rate_weekday: number; rate_weekend: number; deposit: number }; onSave: (x: typeof r) => void }) {
   const [v, setV] = useState(r);
+  const daily = r.tier === "sete_lugares";
   return (
     <div className="rounded-lg border border-border p-4">
-      <div className="font-semibold text-foreground">{r.tier === "premium" ? "Premium" : "Económica"}</div>
+      <div className="font-semibold text-foreground">{VAN_LABELS[r.tier] ?? r.tier}</div>
       <div className="mt-3 grid gap-3 sm:grid-cols-4 items-end">
-        <label className="text-xs text-muted-foreground">€/h dias úteis<input type="number" step="0.5" className={field} value={v.rate_weekday} onChange={(e) => setV({ ...v, rate_weekday: Number(e.target.value) })} /></label>
-        <label className="text-xs text-muted-foreground">€/h fim de semana/feriado<input type="number" step="0.5" className={field} value={v.rate_weekend} onChange={(e) => setV({ ...v, rate_weekend: Number(e.target.value) })} /></label>
+        <label className="text-xs text-muted-foreground">€/{daily ? "dia" : "h"} dias úteis<input type="number" step={daily ? 1 : 0.5} className={field} value={v.rate_weekday} onChange={(e) => setV({ ...v, rate_weekday: Number(e.target.value) })} /></label>
+        <label className="text-xs text-muted-foreground">€/{daily ? "dia" : "h"} fim de semana/feriado<input type="number" step={daily ? 1 : 0.5} className={field} value={v.rate_weekend} onChange={(e) => setV({ ...v, rate_weekend: Number(e.target.value) })} /></label>
         <label className="text-xs text-muted-foreground">Caução €<input type="number" className={field} value={v.deposit} onChange={(e) => setV({ ...v, deposit: Number(e.target.value) })} /></label>
         <button onClick={() => onSave(v)} className={btn}>Guardar</button>
       </div>

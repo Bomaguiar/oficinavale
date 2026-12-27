@@ -25,16 +25,20 @@ export function fixedTotalCents(labels: string[]): number | null {
 
 export type ExtraKmOption = "none" | "200" | "300";
 
-/** Van rental price in cents: hours x hourly rate, plus the one-time distance fee. */
+export type RentalBilling = "hour" | "day";
+
+/** Rental price in cents: hours x hourly rate, or 24-hour days x daily rate, plus the distance fee. */
 export function vanRentalCents(
   rate: { rateWeekday: number; rateWeekend: number },
   hours: number,
   weekendOrHoliday: boolean,
   extraKm: ExtraKmOption,
+  billing: RentalBilling = "hour",
 ): number {
-  const hourly = weekendOrHoliday ? rate.rateWeekend : rate.rateWeekday;
+  const unitRate = weekendOrHoliday ? rate.rateWeekend : rate.rateWeekday;
+  const units = billing === "day" ? hours / 24 : hours;
   const kmFee = extraKm === "300" ? 30 : extraKm === "200" ? 10 : 0;
-  return Math.round((hours * hourly + kmFee) * 100);
+  return Math.round((units * unitRate + kmFee) * 100);
 }
 
 export const formatCents = (cents: number) => `${(cents / 100).toFixed(2).replace(".", ",")} €`;

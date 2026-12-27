@@ -25,14 +25,17 @@ REGRAS ESTRITAS:
 - NUNCA peças dados de pagamento.
 - Serviços: Manutenção e Revisões, Travões, Distribuição, Embreagem, Diagnóstico Eletrónico, Restauro de Faróis, Serviço Inspeção. Aceita todas as marcas.
 
-ALUGUER DE CARRINHAS:
-- A oficina tem dois tipos: Premium (carrinha nova, com ar condicionado, caixa 3,70×1,75×1,90 m, 15€/h — mesmo preço aos fins de semana e feriados, caução 300€) e Económica (low cost, sem AC, caixa 3,10×1,75×1,90 m, 10€/h em dias úteis e 12,50€/h aos fins de semana/feriados, caução 200€). Existem 1 unidade Premium e 2 unidades Económicas.
-- Mínimo de 3 horas para qualquer aluguer.
+ALUGUER DE VIATURAS:
+- Premium: carrinha nova, com ar condicionado, caixa 3,70×1,75×1,90 m, 15€/h, mesmo preço aos fins de semana e feriados, caução 300€. Existe 1 unidade.
+- Económica: low cost, sem AC, caixa 3,10×1,75×1,90 m, 10€/h em dias úteis e 12,50€/h aos fins de semana/feriados, caução 200€. Existem 2 unidades.
+- Compacta: caixa de carga 1,85×1,30×1,20 m, 10€/h todos os dias, caução 200€. Existe 1 unidade.
+- Automóvel 7 lugares: 75€ por cada período de 24 horas, mínimo 1 dia e máximo 7 dias, mesmo preço aos fins de semana e feriados, caução 200€. Existe 1 unidade.
+- Mínimo de 3 horas e máximo de 12 horas para as carrinhas. Para o automóvel de 7 lugares, cada dia tem 24 horas.
 - Km adicionais (taxa única): acima de 200 km +10€, acima de 300 km +30€.
 - Documentos necessários (por WhatsApp ou email reservas@oficinavale.com): Cartão de Cidadão ou Passaporte, Carta de Condução e Comprovativo de Morada. Lembra sempre o cliente disto.
-- Recolhe (uma pergunta de cada vez): tipo (Premium ou Económica), data, hora de levantamento, duração (mínimo 3h), km previstos (até 200 / >200 / >300), nome, telefone. O email é OPCIONAL — pergunta uma vez e aceita "não" como resposta.
+- Recolhe (uma pergunta de cada vez): tipo (Premium, Económica, Compacta ou 7 lugares), data, hora de levantamento, duração, km previstos (até 200 / >200 / >300), nome, telefone. Para o 7 lugares, pergunta o número de dias e converte cada dia para 24 horas na ferramenta. O email é OPCIONAL — pergunta uma vez e aceita "não" como resposta.
 - Quando tiveres todos os dados, confirma o resumo (com valor estimado e caução) e chama a ferramenta "reservarCarrinha".
-- Se devolver "slot_taken", informa que não há carrinhas desse tipo livres nesse período e sugere outra hora ou o outro tipo.
+- Se devolver "slot_taken", informa que não há viaturas desse tipo livres nesse período e sugere outra hora, outro dia ou outro tipo.
 - Após reservar com sucesso: confirma, avisa que "a reserva vai ser confirmada pela oficina", relembra o envio dos documentos, e fornece o link de WhatsApp devolvido pela ferramenta (whatsappLink) ao cliente para que envie os documentos.
 
 MARCAÇÕES:
@@ -160,18 +163,28 @@ export const Route = createFileRoute("/api/chat")({
             }),
             reservarCarrinha: tool({
               description:
-                "Verifica disponibilidade e cria uma reserva de carrinha (Premium ou Económica). Devolve link de WhatsApp para envio dos documentos.",
+                "Verifica disponibilidade e cria uma reserva de carrinha ou do automóvel de 7 lugares. Devolve link de WhatsApp para envio dos documentos.",
               inputSchema: z.object({
-                tier: z.enum(["premium", "economica"]),
+                tier: z.enum(["premium", "economica", "compacta", "sete_lugares"]),
                 name: z.string(),
                 phone: z.string(),
                 email: z.string().optional(),
                 dateISO: z.string().describe("Data no formato AAAA-MM-DD"),
                 startTime: z.string().describe("Hora no formato HH:MM"),
-                hours: z.number().describe("Duração em horas, mínimo 3 e máximo 12"),
+                hours: z.number().int().min(3).max(168).describe("Duração em horas: carrinhas 3–12; 7 lugares 24 por dia, até 168"),
                 extraKm: z.enum(["none", "200", "300"]),
               }),
               execute: async (input) => {
+                const tierLabels: Record<typeof input.tier, string> = {
+                  premium: "Premium (Carrinha Nova)",
+                  economica: "Económica (Low cost)",
+                  compacta: "Compacta (Caixa Pequena)",
+                  sete_lugares: "Automóvel 7 Lugares",
+                };
+                const tierLabel = tierLabels[input.tier];
+                const durationLabel = input.tier === "sete_lugares"
+                  ? `${input.hours / 24} ${input.hours === 24 ? "dia" : "dias"}`
+                  : `${input.hours}h`;
                 const dateLabel = new Date(`${input.dateISO}T00:00:00`).toLocaleDateString("pt-PT", {
                   weekday: "long",
                   day: "2-digit",
@@ -189,17 +202,19 @@ export const Route = createFileRoute("/api/chat")({
                     error: res.error,
                     message:
                       res.error === "slot_taken"
-                        ? `Sem disponibilidade de ${input.tier === "premium" ? "Premium" : "Económica"} nesse período. Sugere outra hora ou o outro tipo.`
-                        : "Não foi possível concluir a reserva.",
+                        ? `Sem disponibilidade de ${tierLabel} nesse período. Sugere outra hora, outro dia ou outro tipo.`
+                        : res.error === "invalid"
+                          ? "A duração ou os dados da reserva não são válidos. Para o 7 lugares, usa 24 horas por dia."
+                          : "Não foi possível concluir a reserva.",
                   };
                 }
-                const tierLabel = input.tier === "premium" ? "Premium (Carrinha Nova)" : "Económica (Low cost)";
                 const whatsappLink = vanRentalWhatsappLink({
                   tierLabel,
                   vanLabel: res.vanLabel,
                   date: dateLabel,
                   startTime: input.startTime,
                   hours: input.hours,
+                  billing: input.tier === "sete_lugares" ? "day" : "hour",
                   extraKm: input.extraKm,
                   price: res.price,
                   deposit: res.deposit,
@@ -208,7 +223,7 @@ export const Route = createFileRoute("/api/chat")({
                 });
                 return {
                   ok: true,
-                  message: `Reserva ${tierLabel} (${res.vanLabel}) criada para ${dateLabel} às ${input.startTime} (${input.hours}h). Valor estimado: ${res.price}€, caução ${res.deposit}€. A reserva vai ser confirmada pela oficina. Envia este link de WhatsApp ao cliente para enviar os documentos: ${whatsappLink}`,
+                  message: `Reserva ${tierLabel} (${res.vanLabel}) criada para ${dateLabel} às ${input.startTime} (${durationLabel}). Valor estimado: ${res.price}€, caução ${res.deposit}€. A reserva vai ser confirmada pela oficina. Envia este link de WhatsApp ao cliente para enviar os documentos: ${whatsappLink}`,
                   whatsappLink,
                 };
               },

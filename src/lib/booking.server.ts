@@ -1,4 +1,5 @@
 import { calendarPaymentUpdate, type CalendarPaymentEvent, type CalendarPaymentKind } from "@/lib/post-payment";
+import { vanRentalCents, type RentalBilling } from "@/lib/payment-amounts";
 
 const CAL_GW = "https://connector-gateway.lovable.dev/google_calendar/calendar/v3";
 const SHEETS_GW = "https://connector-gateway.lovable.dev/google_sheets/v4";
@@ -19,6 +20,8 @@ const VAN_COLOR_IDS: Record<string, string> = {
   "Premium 1": "9",     // Blueberry
   "Económica 1": "10",  // Basil
   "Económica 2": "5",   // Banana
+  "Compacta 1": "2",    // Sage
+  "7 Lugares 1": "3",   // Grape
 };
 
 export type BookingInput = {
@@ -310,13 +313,15 @@ export async function getGarageAvailableSlots(
 
 // ============= Aluguer de Carrinhas (Van Rental) =============
 
-export const VAN_TIERS = ["premium", "economica"] as const;
+export const VAN_TIERS = ["premium", "economica", "compacta", "sete_lugares"] as const;
 export type VanTier = (typeof VAN_TIERS)[number];
 
 // Physical units per tier — each tracked as its own key on the calendar event.
 export const TIER_UNITS: Record<VanTier, string[]> = {
   premium: ["Premium 1"],
   economica: ["Económica 1", "Económica 2"],
+  compacta: ["Compacta 1"],
+  sete_lugares: ["7 Lugares 1"],
 };
 
 export const TIER_INFO: Record<
@@ -326,9 +331,11 @@ export const TIER_INFO: Record<
     rateWeekday: number;
     rateWeekend: number;
     deposit: number;
-    ac: boolean;
-    dims: { length: string; width: string; height: string };
+    billing: RentalBilling;
+    ac: boolean | null;
+    dims: { length: string; width: string; height: string } | null;
     model: string;
+    seats?: number;
   }
 > = {
   premium: {
@@ -336,6 +343,7 @@ export const TIER_INFO: Record<
     rateWeekday: 15,
     rateWeekend: 15,
     deposit: 300,
+    billing: "hour",
     ac: true,
     dims: { length: "3,70 m", width: "1,75 m", height: "1,90 m" },
     model: "Renault Master — caixa de carga",
@@ -345,13 +353,38 @@ export const TIER_INFO: Record<
     rateWeekday: 10,
     rateWeekend: 12.5,
     deposit: 200,
+    billing: "hour",
     ac: false,
     dims: { length: "3,10 m", width: "1,75 m", height: "1,90 m" },
     model: "Renault Master — caixa de carga",
   },
+  compacta: {
+    label: "Compacta (Caixa Pequena)",
+    rateWeekday: 10,
+    rateWeekend: 10,
+    deposit: 200,
+    billing: "hour",
+    ac: null,
+    dims: { length: "1,85 m", width: "1,30 m", height: "1,20 m" },
+    model: "Carrinha compacta — caixa de carga",
+  },
+  sete_lugares: {
+    label: "Automóvel 7 Lugares",
+    rateWeekday: 75,
+    rateWeekend: 75,
+    deposit: 200,
+    billing: "day",
+    ac: null,
+    dims: null,
+    model: "Automóvel de 7 lugares",
+    seats: 7,
+  },
 };
 
 export const VAN_MIN_HOURS = 3;
+export const VAN_MAX_HOURS = 12;
+export const VAN_MIN_DAYS = 1;
+export const VAN_MAX_DAYS = 7;
 
 // Portuguese national holidays (fixed dates). Movable holidays are omitted; adjust as needed.
 const PT_HOLIDAYS_MMDD = new Set([
@@ -393,9 +426,7 @@ export function vanPrice(
   extraKm: ExtraKm,
 ): number {
   const info = TIER_INFO[tier];
-  const rate = isWeekendOrHoliday(dateISO) ? info.rateWeekend : info.rateWeekday;
-  const kmFee = extraKm === "300" ? 30 : extraKm === "200" ? 10 : 0;
-  return Math.round((hours * rate + kmFee) * 100) / 100;
+  return vanRentalCents(info, hours, isWeekendOrHoliday(dateISO), extraKm, info.billing) / 100;
 }
 
 export type VanBookingInput = {
@@ -454,9 +485,15 @@ export async function createVanBooking(d: VanBookingInput): Promise<VanBookingRe
   const calKey = process.env.GOOGLE_CALENDAR_API_KEY;
   const sheetsKey = process.env.GOOGLE_SHEETS_API_KEY;
   if (!lovableKey || !calKey || !sheetsKey) return { ok: false, error: "missing_keys" };
-  if (!VAN_TIERS.includes(d.tier) || d.hours < VAN_MIN_HOURS) {
-    return { ok: false, error: "invalid" };
-  }
+  if (!VAN_TIERS.includes(d.tier)) return { ok: false, error: "invalid" };
+  const info = TIER_INFO[d.tier];
+  const validDuration = info.billing === "day"
+    ? Number.isInteger(d.hours) && d.hours >= VAN_MIN_DAYS * 24 && d.hours <= VAN_MAX_DAYS * 24 && d.hours % 24 === 0
+    : Number.isInteger(d.hours) && d.hours >= VAN_MIN_HOURS && d.hours <= VAN_MAX_HOURS;
+  if (!validDuration) return { ok: false, error: "invalid" };
+  const durationLabel = info.billing === "day"
+    ? `${d.hours / 24} ${d.hours === 24 ? "dia" : "dias"}`
+    : `${d.hours}h`;
 
   const start = new Date(`${d.dateISO}T${d.startTime}:00Z`);
   const end = new Date(start.getTime() + d.hours * 3600 * 1000);
@@ -467,7 +504,8 @@ export async function createVanBooking(d: VanBookingInput): Promise<VanBookingRe
 
   const offset = tzOffset(new Date(`${startLocal}Z`), TZ);
   const timeMin = `${startLocal}${offset}`;
-  const timeMax = `${endLocal}${offset}`;
+  const endOffset = tzOffset(new Date(`${endLocal}Z`), TZ);
+  const timeMax = `${endLocal}${endOffset}`;
 
   const calHeaders = {
     Authorization: `Bearer ${lovableKey}`,
@@ -480,11 +518,8 @@ export async function createVanBooking(d: VanBookingInput): Promise<VanBookingRe
   const freeUnit = units.find((u) => !busy.has(u));
   if (!freeUnit) return { ok: false, error: "slot_taken" };
 
-  const info = TIER_INFO[d.tier];
   const live = await loadVanRate(d.tier);
-  const liveRate = isWeekendOrHoliday(d.dateISO) ? live.rateWeekend : live.rateWeekday;
-  const kmFee = d.extraKm === "300" ? 30 : d.extraKm === "200" ? 10 : 0;
-  const price = Math.round((d.hours * liveRate + kmFee) * 100) / 100;
+  const price = vanRentalCents(live, d.hours, isWeekendOrHoliday(d.dateISO), d.extraKm, info.billing) / 100;
   const deposit = live.deposit;
   const kmLabel =
     d.extraKm === "300" ? "Sim, acima de 300 km (+30€)"
@@ -501,7 +536,7 @@ export async function createVanBooking(d: VanBookingInput): Promise<VanBookingRe
         headers: calHeaders,
         body: JSON.stringify({
           summary: `${freeUnit} — ${d.name}`,
-          description: `Aluguer ${info.label}\nUnidade: ${freeUnit}\nCliente: ${d.name}\nTelefone: ${d.phone}${d.email ? `\nEmail: ${d.email}` : ""}\nDuração: ${d.hours}h\nKm extra: ${kmLabel}\nValor estimado: ${price}€\nCaução: ${deposit}€\n\nDocumentos (WhatsApp ou email): Cartão de Cidadão ou Passaporte, Carta de Condução, Comprovativo de Morada.\n\nA reserva vai ser confirmada pela oficina.`,
+          description: `Aluguer ${info.label}\nUnidade: ${freeUnit}\nCliente: ${d.name}\nTelefone: ${d.phone}${d.email ? `\nEmail: ${d.email}` : ""}\nDuração: ${durationLabel}\nKm extra: ${kmLabel}\nValor estimado: ${price}€\nCaução: ${deposit}€\n\nDocumentos (WhatsApp ou email): Cartão de Cidadão ou Passaporte, Carta de Condução, Comprovativo de Morada.\n\nA reserva vai ser confirmada pela oficina.`,
           start: { dateTime: startLocal, timeZone: TZ },
           end: { dateTime: endLocal, timeZone: TZ },
           colorId: VAN_COLOR_IDS[freeUnit],
@@ -529,7 +564,7 @@ export async function createVanBooking(d: VanBookingInput): Promise<VanBookingRe
       `Aluguer ${info.label}`,
       d.dateLabel,
       `${d.startTime}–${endTime}`,
-      `${d.hours}h`,
+      durationLabel,
       `${price}€ (caução ${deposit}€)`,
       eventLink,
     ];

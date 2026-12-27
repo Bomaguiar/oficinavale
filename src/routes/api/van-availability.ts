@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getTierBusy } from "@/lib/booking.server";
 
 const schema = z.object({
-  tier: z.enum(["premium", "economica"]),
+  tier: z.enum(["premium", "economica", "compacta", "sete_lugares"]),
   dateISO: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
