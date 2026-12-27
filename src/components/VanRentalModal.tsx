@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { vanRentalWhatsappLink } from "@/lib/whatsapp";
 import compactVanAsset from "@/assets/compact-van.jpeg.asset.json";
+import premiumVanAsset from "@/assets/premium-van.png.asset.json";
 import sevenSeatFrontLeftAsset from "@/assets/seven-seat-front-left.jpeg.asset.json";
 import sevenSeatFrontRightAsset from "@/assets/seven-seat-front-right.jpeg.asset.json";
 import sevenSeatSideAsset from "@/assets/seven-seat-side.jpeg.asset.json";
@@ -525,6 +526,16 @@ export function VanRentalModal({
                               </div>
                             )}
                           </div>
+                          {t.id === "premium" && (
+                            <img
+                              src={premiumVanAsset.url}
+                              alt="Carrinha nova branca Renault Master da Oficina Vale"
+                              width={528}
+                              height={600}
+                              loading="lazy"
+                              className="mt-3 h-40 w-full rounded-md border border-border object-cover object-center"
+                            />
+                          )}
                           {t.id === "compacta" && (
                             <img
                               src={compactVanAsset.url}
