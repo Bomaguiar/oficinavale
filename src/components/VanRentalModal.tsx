@@ -11,6 +11,7 @@ import premiumVanAsset from "@/assets/premium-van.png.asset.json";
 import sevenSeatFrontLeftAsset from "@/assets/seven-seat-front-left.jpeg.asset.json";
 import sevenSeatFrontRightAsset from "@/assets/seven-seat-front-right.jpeg.asset.json";
 import sevenSeatSideAsset from "@/assets/seven-seat-side.jpeg.asset.json";
+import { RentalVehiclePhotos } from "@/components/RentalVehiclePhotos";
 import { Check, ChevronLeft, MessageCircle, Truck, Car, Users, FileCheck, Snowflake, Ruler } from "lucide-react";
 
 type Tier = "premium" | "economica" | "compacta" | "sete_lugares";
@@ -468,8 +469,13 @@ export function VanRentalModal({
                     {TIERS_LIVE.map((t) => {
                       const selected = tier === t.id;
                       return (
-                        <button
+                        <div
                           key={t.id}
+                          className={`overflow-hidden rounded-lg border transition ${selected ? "border-brand bg-brand/10" : "border-border bg-background"}`}
+                        >
+                        <button
+                          type="button"
+                          aria-pressed={selected}
                           onClick={() => {
                             setTier(t.id);
                             setHours(t.billing === "day" ? 24 : MIN_HOURS);
@@ -477,11 +483,7 @@ export function VanRentalModal({
                             setReturnTime(t.billing === "day" ? "18:00" : null);
                             setStartTime(null);
                           }}
-                          className={`rounded-lg border p-4 text-left transition ${
-                            selected
-                              ? "border-brand bg-brand/10"
-                              : "border-border bg-background hover:border-white/30"
-                          }`}
+                          className="w-full p-4 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex items-center gap-2">
@@ -526,54 +528,6 @@ export function VanRentalModal({
                               </div>
                             )}
                           </div>
-                          {t.id === "premium" && (
-                            <img
-                              src={premiumVanAsset.url}
-                              alt="Carrinha nova branca Renault Master da Oficina Vale"
-                              width={528}
-                              height={600}
-                              loading="lazy"
-                              className="mt-3 h-40 w-full rounded-md border border-border object-cover object-center"
-                            />
-                          )}
-                          {t.id === "compacta" && (
-                            <img
-                              src={compactVanAsset.url}
-                              alt="Carrinha compacta branca da Oficina Vale"
-                              width={1600}
-                              height={1200}
-                              loading="lazy"
-                              className="mt-3 h-28 w-full rounded-md border border-border object-cover"
-                            />
-                          )}
-                          {t.id === "sete_lugares" && (
-                            <div className="mt-3 grid grid-cols-2 gap-2">
-                              <img
-                                src={sevenSeatFrontLeftAsset.url}
-                                alt="Automóvel azul de 7 lugares da Oficina Vale"
-                                width={1920}
-                                height={1440}
-                                loading="lazy"
-                                className="col-span-2 h-32 w-full rounded-md border border-border object-cover"
-                              />
-                              <img
-                                src={sevenSeatFrontRightAsset.url}
-                                alt="Vista dianteira lateral do automóvel de 7 lugares"
-                                width={1920}
-                                height={1440}
-                                loading="lazy"
-                                className="h-20 w-full rounded-md border border-border object-cover"
-                              />
-                              <img
-                                src={sevenSeatSideAsset.url}
-                                alt="Vista lateral do automóvel de 7 lugares"
-                                width={1920}
-                                height={1440}
-                                loading="lazy"
-                                className="h-20 w-full rounded-md border border-border object-cover"
-                              />
-                            </div>
-                          )}
                           <div className="mt-2 text-xs text-foreground">
                             <span className="font-semibold text-brand">
                               {t.rateWeekday}€/{t.billing === "day" ? "dia" : "h"}
@@ -591,6 +545,17 @@ export function VanRentalModal({
                             Caução {t.deposit}€ · mínimo {t.billing === "day" ? "1 dia" : `${MIN_HOURS}h`}
                           </div>
                         </button>
+                        <RentalVehiclePhotos
+                          label={t.label}
+                          photos={t.id === "premium" ? [{ src: premiumVanAsset.url, alt: "Carrinha nova branca Renault Master da Oficina Vale" }]
+                            : t.id === "compacta" ? [{ src: compactVanAsset.url, alt: "Carrinha compacta branca da Oficina Vale" }]
+                            : t.id === "sete_lugares" ? [
+                              { src: sevenSeatFrontLeftAsset.url, alt: "Automóvel azul de 7 lugares da Oficina Vale" },
+                              { src: sevenSeatFrontRightAsset.url, alt: "Vista dianteira lateral do automóvel de 7 lugares" },
+                              { src: sevenSeatSideAsset.url, alt: "Vista lateral do automóvel de 7 lugares" },
+                            ] : []}
+                        />
+                        </div>
                       );
                     })}
                   </div>
